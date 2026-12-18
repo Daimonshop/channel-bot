@@ -5,7 +5,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for u in https://nicmusic.net/feed https://mix-music.ir/feed https://musicrooz.com/feed; do
-            echo "== $u"
-            curl -s -o /dev/null -m 20 -w "status: %{http_code}\n" -A "Mozilla/5.0" "$u" || echo "FAILED"
+          for u in https://nicmusic.net/feed https://mix-music.ir/feed https://musicrooz.com/; do
+            echo "=========== $u"
+            curl -sL -m 30 -A "Mozilla/5.0" -o /tmp/p.txt -w "status: %{http_code} final: %{url_effective}\n" "$u" || echo FAILED
+            echo "--- titles:"
+            grep -o "<title>[^<]*</title>" /tmp/p.txt | head -6
+            echo "--- mp3 links:"
+            grep -oE "https?://[^\"' <]+\.mp3" /tmp/p.txt | head -5
           done
