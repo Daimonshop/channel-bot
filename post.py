@@ -70,6 +70,7 @@ def classify(items):
             json={"contents": [{"parts": [{"text": prompt}]}],
                   "generationConfig": {"responseMimeType": "application/json"}},
             timeout=60)
+                print("gemini status:", r.status_code, r.text[:300])
         return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
     except Exception as e:
         print("gemini failed, using fallback:", e)
