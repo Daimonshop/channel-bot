@@ -1,4 +1,4 @@
-import os, re, json, html, requests
+import os, re, json, html, time, requests
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -14,7 +14,7 @@ MAX = 49 * 1024 * 1024
 MODEL = "gemini-3.5-flash-lite"
 FEEDS = ["https://nicmusic.net/feed/", "https://mix-music.ir/feed/"]
 MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
-PROMPT = ("Below are numbered post titles from Iranian music websites, in Persian. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer or DJ name in Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (the string song or the string mix; mix means a DJ mix or a remix), mellow (true if calm, slow, soft or emotional), iranian (true if Iranian or Persian-language).\n\n")
+PROMPT = ("Below are numbered post titles from Iranian music websites, in Persian. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer name in Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (the string song or the string mix; mix means a DJ mix or a remix), iranian (true if it is an Iranian or Persian-language track).\n\n")
 
 
 def get(u):
@@ -49,22 +49,26 @@ def fallback(items):
     for i, x in enumerate(items):
         t = re.sub("دانلود|آهنگ|جدید|MP3", "", x["title"]).strip(" -/")
         a, _, b = t.partition(" - ")
-        mix = bool(re.search("میکس|mix", x["title"], re.I))
-        soft = bool(re.search("ملایم|آرام|غمگین|احساسی|slow", x["title"], re.I))
-        res.append(dict(i=i, artist=a if b else "", title=b or t, kind="mix" if mix else "song", mellow=soft, iranian=True))
+        mix = bool(re.search("میکس|mix|ریمیکس", x["title"], re.I))
+        res.append(dict(i=i, artist=a if b else "", title=b or t, kind="mix" if mix else "song", iranian=True))
     return res
 
 
 def classify(items):
     lst = "\n".join(str(i) + ". " + x["title"] for i, x in enumerate(items))
     url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
-    try:
-        r = requests.post(url, headers={"x-goog-api-key": GKEY}, json={"contents": [{"parts": [{"text": PROMPT + lst}]}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=60)
-        print("gemini status:", r.status_code, r.text[:200])
-        return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-    except Exception as e:
-        print("gemini failed:", e)
-        return fallback(items)
+    for attempt in range(4):
+        try:
+            r = requests.post(url, headers={"x-goog-api-key": GKEY}, json={"contents": [{"parts": [{"text": PROMPT + lst}]}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=60)
+            print("gemini status:", r.status_code)
+            if r.status_code == 200:
+                return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            print(r.text[:150])
+        except Exception as e:
+            print("gemini error:", e)
+        time.sleep(15 * (attempt + 1))
+    print("gemini gave up, using fallback")
+    return fallback(items)
 
 
 def pick(x):
@@ -81,7 +85,7 @@ def pick(x):
     return None, 0
 
 
-def send(x, m, url, mix):
+def send(x, m, url):
     hd = dict(H, Referer=x["link"] or "https://google.com")
     n = 0
     with requests.get(url, headers=hd, stream=True, timeout=120) as r:
@@ -92,8 +96,8 @@ def send(x, m, url, mix):
                 if n > MAX:
                     return False
                 f.write(c)
-    tag = "#میکس_ملایم" if mix else "#آهنگ_جدید"
-    cap = "🎵 " + m["artist"] + " - " + m["title"] + "\n\n" + tag + "\n" + CHAT
+    name = (m["artist"] + " - " if m["artist"] else "") + m["title"]
+    cap = "🎵 " + name + "\n\n#آهنگ_جدید\n" + CHAT
     with open("/tmp/a.mp3", "rb") as f:
         r = requests.post("https://api.telegram.org/bot" + TOKEN + "/sendAudio", data={"chat_id": CHAT, "caption": cap, "title": m["title"], "performer": m["artist"]}, files={"audio": f}, timeout=300)
     print("telegram:", r.status_code, r.text[:200])
@@ -125,29 +129,21 @@ def main():
     if not top:
         return
     meta = {m["i"]: m for m in classify(top)}
-    want = {"song": None, "mix": None}
     for i, x in enumerate(top):
         m = meta.get(i)
-        if not m or not m.get("iranian", True):
+        if not m or m.get("kind") == "mix" or not m.get("iranian", True):
             continue
-        slot = "mix" if m.get("kind") == "mix" else "song"
-        if slot == "mix" and not m.get("mellow"):
+        u, s = pick(x)
+        if not u:
             continue
-        if want[slot] is None:
-            u, s = pick(x)
-            if u:
-                want[slot] = (x, m, u, s)
-    for slot, v in want.items():
-        if not v:
-            print(slot, ": nothing found")
-            continue
-        x, m, u, s = v
         d = datetime.fromtimestamp(x["date"]).strftime("%Y-%m-%d") if x["date"] else "unknown"
-        print("[" + slot + "]", m["artist"], "-", m["title"], "|", d, "|", round(s / 1e6, 1), "MB |", u)
-        if not DRY and send(x, m, u, slot == "mix"):
+        print("[song]", m["artist"], "-", m["title"], "|", d, "|", round(s / 1e6, 1), "MB |", u)
+        if not DRY and send(x, m, u):
             sent.append(key(x["mp3s"][0]))
-    if not DRY:
-        json.dump(sent[-500:], open("sent.json", "w"))
+            json.dump(sent[-500:], open("sent.json", "w"))
+        break
+    else:
+        print("nothing found")
 
 
 main()
