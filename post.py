@@ -14,7 +14,8 @@ MIN = 2500000
 MODEL = "gemini-3.5-flash-lite"
 PREFER = []
 M = "https://music-fa.com/"
-FEEDS = [M + "feed/", M + "feed/?paged=2", M + "?feed=rss2&s=" + quote("ریمیکس"), M + "?feed=rss2&s=" + quote("مشاپ"), M + "?feed=rss2&s=remix"]
+D = "https://dibasmusic.com/"
+FEEDS = [M + "feed/", M + "feed/?paged=2", M + "?feed=rss2&s=" + quote("ریمیکس"), M + "?feed=rss2&s=" + quote("مشاپ"), M + "?feed=rss2&s=remix", D + "feed/", D + "feed/?paged=2", D + "?feed=rss2&s=" + quote("ریمیکس")]
 MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
 BAD_URL = re.compile(r"preview|sample|snippet", re.I)
 SKIP = re.compile("قصه|داستان|پادکست|کتاب صوتی|رمان", re.I)
@@ -40,11 +41,11 @@ def get_text(u):
     try:
         t = requests.get(u, headers=H, timeout=30).text
     except Exception as e:
-        print("get fail", u, str(e)[:60])
+        print("get fail", u[:60], str(e)[:60])
     if "<item" not in t and ".mp3" not in t:
         t2 = curl_text(u)
         if t2:
-            print("curl used:", u)
+            print("curl used:", u[:60])
             return t2
     return t
 
@@ -65,7 +66,7 @@ def clean(s):
     s = str(s or "")
     s = re.sub(r"https?://\S+|www\.\S+", "", s, flags=re.I)
     s = re.sub(r"\b[\w-]+\.(?:com|net|ir|org|info|co|me|tv)\b\S*", "", s, flags=re.I)
-    s = re.sub(r"nicmusic|mix-music|musicrooz|musics-fa|music-fa|musicsfa|nex1music", "", s, flags=re.I)
+    s = re.sub(r"nicmusic|mix-music|musicrooz|musics-fa|music-fa|musicsfa|nex1music|dibasmusic|dibamusics", "", s, flags=re.I)
     s = re.sub(r"\(\s*\)|\[\s*\]", "", s)
     s = re.sub(r"\s{2,}", " ", s)
     return s.strip(" -–|")
@@ -226,8 +227,10 @@ def main():
         uniq.append(x)
     uniq.sort(key=lambda x: -x["date"])
     top = uniq[:70]
+    pages = 0
     for x in top:
-        if not x["mp3s"] and x["link"]:
+        if not x["mp3s"] and x["link"] and pages < 30:
+            pages += 1
             x["mp3s"] = mp3s_of(get_text(x["link"]))
     top = [x for x in top if x["mp3s"] and key(x["mp3s"][0]) not in sent]
     print("candidates:", len(top))
