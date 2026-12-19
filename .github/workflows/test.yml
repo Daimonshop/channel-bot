@@ -5,11 +5,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for u in https://nicmusic.net/feed https://mix-music.ir/feed https://musicrooz.com/; do
-            echo "=========== $u"
-            curl -sL -m 30 -A "Mozilla/5.0" -o /tmp/p.txt -w "status: %{http_code} final: %{url_effective}\n" "$u" || echo FAILED
-            echo "--- titles:"
-            grep -o "<title>[^<]*</title>" /tmp/p.txt | head -6
-            echo "--- mp3 links:"
-            grep -oE "https?://[^\"' <]+\.mp3" /tmp/p.txt | head -5
+          for d in download1music.ir music-fa.com nex1music.ir ganja2music.com melovaz.ir golchinmusic.com bia2.com mrtehran.com; do
+            echo "=========== $d"
+            curl -sL -m 25 -A "Mozilla/5.0" -o /tmp/f.txt -w "feed status: %{http_code}\n" "https://$d/feed/" || echo FAILED
+            echo "mp3 in feed: $(grep -oE "https?://[^\"' <]+\.mp3" /tmp/f.txt | wc -l)"
+            grep -o "<title>[^<]*</title>" /tmp/f.txt | sed -n '2,4p'
           done
