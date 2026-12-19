@@ -11,9 +11,12 @@ CHAT = os.environ["CHANNEL_ID"]
 GKEY = os.environ["GEMINI_KEY"]
 DRY = os.environ.get("DRY_RUN") == "true"
 MAX = 49 * 1024 * 1024
+MIN = 1000000
 MODEL = "gemini-3.5-flash-lite"
-FEEDS = ["https://nicmusic.net/feed/", "https://mix-music.ir/feed/"]
+FEEDS = ["https://music-fa.com/feed/", "https://nex1music.ir/feed/", "https://mix-music.ir/feed/"]
 MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
+BAD_URL = re.compile(r"preview|sample|snippet", re.I)
+SKIP = re.compile("قصه|داستان|پادکست|کتاب صوتی|رمان", re.I)
 PROMPT = ("Below are numbered post titles from music websites, in Persian or English. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer or DJ name, in Persian if the title is Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (the string song or the string mix; mix means a DJ mix or a remix).\n\n")
 
 
@@ -26,7 +29,11 @@ def key(u):
 
 
 def save(sent):
-    json.dump(sent[-500:], open("sent.json", "w"))
+    json.dump(sent[-3000:], open("sent.json", "w"))
+
+
+def sig(artist, title):
+    return "t:" + re.sub(r"\W+", "", (artist + title).lower())
 
 
 def one(v):
@@ -39,7 +46,7 @@ def clean(s):
     s = str(s or "")
     s = re.sub(r"https?://\S+|www\.\S+", "", s, flags=re.I)
     s = re.sub(r"\b[\w-]+\.(?:com|net|ir|org|info|co|me|tv)\b\S*", "", s, flags=re.I)
-    s = re.sub(r"nicmusic|mix-music|musicrooz|house-mixes|archive\.org", "", s, flags=re.I)
+    s = re.sub(r"nicmusic|mix-music|musicrooz|music-fa|nex1music|house-mixes|archive\.org", "", s, flags=re.I)
     s = re.sub(r"\(\s*\)|\[\s*\]", "", s)
     s = re.sub(r"\s{2,}", " ", s)
     return s.strip(" -–|")
@@ -52,6 +59,10 @@ def lic_label(u):
     if "zero" in (u or "") or "publicdomain" in (u or ""):
         return "CC0"
     return "CC"
+
+
+def mp3s_of(text):
+    return [u for u in dict.fromkeys(MP3.findall(text)) if not BAD_URL.search(u)]
 
 
 def fetch(url, referer):
@@ -112,7 +123,7 @@ def archive_post(sent):
                 size = int(f.get("size", 0))
             except Exception:
                 size = 0
-            if f.get("name", "").lower().endswith(".mp3") and 500000 < size <= MAX:
+            if f.get("name", "").lower().endswith(".mp3") and MIN < size <= MAX:
                 mp3s.append(f)
         if not mp3s:
             continue
@@ -143,14 +154,7 @@ def from_feed(u):
         except Exception:
             d = 0
         b = (it.findtext("{http://purl.org/rss/1.0/modules/content/}encoded") or "") + (it.findtext("description") or "")
-        out.append(dict(title=html.unescape(it.findtext("title") or "").strip(), link=it.findtext("link") or "", date=d, mp3s=list(dict.fromkeys(MP3.findall(b)))))
-    return out
-
-
-def from_rooz():
-    out = []
-    for u in dict.fromkeys(MP3.findall(get("https://musicrooz.com/").text)):
-        out.append(dict(title=unquote(u.split("/")[-1])[:-4], link="https://musicrooz.com/", date=0, mp3s=[u]))
+        out.append(dict(title=html.unescape(it.findtext("title") or "").strip(), link=it.findtext("link") or "", date=d, mp3s=mp3s_of(b)))
     return out
 
 
@@ -188,7 +192,7 @@ def pick(x):
             r = requests.head(u, headers=hd, allow_redirects=True, timeout=30)
             s = int(r.headers.get("content-length", 0))
             print("   check", r.status_code, s, u)
-            if r.status_code == 200 and s <= MAX:
+            if r.status_code == 200 and MIN <= s <= MAX:
                 return u, s
         except Exception as e:
             print("   head fail", e)
@@ -216,16 +220,13 @@ def main():
             items += from_feed(f)
         except Exception as e:
             print("feed failed", f, e)
-    try:
-        items += from_rooz()
-    except Exception as e:
-        print("rooz failed", e)
+    items = [x for x in items if not SKIP.search(x["title"])]
     items.sort(key=lambda x: -x["date"])
-    top = items[:24] + [x for x in items if x["date"] == 0][:6]
+    top = items[:30]
     for x in top:
         if not x["mp3s"] and x["link"]:
             try:
-                x["mp3s"] = list(dict.fromkeys(MP3.findall(get(x["link"]).text)))
+                x["mp3s"] = mp3s_of(get(x["link"]).text)
             except Exception:
                 pass
     top = [x for x in top if x["mp3s"] and key(x["mp3s"][0]) not in sent]
@@ -240,6 +241,10 @@ def main():
         m = meta.get(i)
         if not m:
             continue
+        sg = sig(clean(m["artist"]), clean(m["title"]))
+        if sg in sent:
+            print("duplicate song, skip:", sg)
+            continue
         u, s = pick(x)
         if not u:
             continue
@@ -247,6 +252,7 @@ def main():
         print("[song]", m.get("kind"), m["artist"], "-", m["title"], "|", d, "|", round(s / 1e6, 1), "MB |", u)
         if not DRY and send(x, m, u):
             sent.append(key(x["mp3s"][0]))
+            sent.append(sg)
             save(sent)
         return
     print("nothing found")
