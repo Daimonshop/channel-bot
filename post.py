@@ -1,7 +1,6 @@
 import os, re, json, html, time, random, subprocess, requests
 from datetime import datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote
 
 print("start")
 H = {"User-Agent": "Mozilla/5.0"}
@@ -15,7 +14,7 @@ MODEL = "gemini-3.5-flash-lite"
 PREFER = []
 M = "https://music-fa.com/"
 D = "https://dibasmusic.com/"
-FEEDS = [M + "feed/", M + "feed/?paged=2", M + "?feed=rss2&s=" + quote("ریمیکس"), M + "?feed=rss2&s=" + quote("مشاپ"), M + "?feed=rss2&s=remix", D + "feed/", D + "feed/?paged=2", D + "?feed=rss2&s=" + quote("ریمیکس")]
+FEEDS = [M + "feed/", M + "feed/?paged=2", M + "feed/?paged=3", D + "feed/", D + "feed/?paged=2", D + "feed/?paged=3"]
 MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
 BAD_URL = re.compile(r"preview|sample|snippet", re.I)
 SKIP = re.compile("قصه|داستان|پادکست|کتاب صوتی|رمان", re.I)
@@ -153,7 +152,7 @@ def classify(items):
             print(r.text[:150])
         except Exception as e:
             print("gemini error:", e)
-        time.sleep(15 * (attempt + 1))
+        time.sleep(10 * (attempt + 1))
     print("gemini gave up, using fallback")
     return fallback(items)
 
