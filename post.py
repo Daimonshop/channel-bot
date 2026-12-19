@@ -35,6 +35,25 @@ def one(v):
     return str(v or "").strip()
 
 
+def clean(s):
+    s = str(s or "")
+    s = re.sub(r"https?://\S+|www\.\S+", "", s, flags=re.I)
+    s = re.sub(r"\b[\w-]+\.(?:com|net|ir|org|info|co|me|tv)\b\S*", "", s, flags=re.I)
+    s = re.sub(r"nicmusic|mix-music|musicrooz|house-mixes|archive\.org", "", s, flags=re.I)
+    s = re.sub(r"\(\s*\)|\[\s*\]", "", s)
+    s = re.sub(r"\s{2,}", " ", s)
+    return s.strip(" -–|")
+
+
+def lic_label(u):
+    m = re.search(r"licenses/([a-z\-]+)/([\d.]+)", u or "")
+    if m:
+        return "CC " + m.group(1).upper() + " " + m.group(2)
+    if "zero" in (u or "") or "publicdomain" in (u or ""):
+        return "CC0"
+    return "CC"
+
+
 def fetch(url, referer):
     hd = dict(H, Referer=referer)
     n = 0
@@ -99,16 +118,16 @@ def archive_post(sent):
             continue
         f = random.choice(mp3s)
         url = "https://archive.org/download/" + ident + "/" + quote(f["name"])
-        title = one(f.get("title")) or one(d.get("title"))
-        artist = one(f.get("artist")) or one(f.get("creator")) or one(d.get("creator"))
-        lic = one(d.get("licenseurl"))
-        print("[archive]", artist, "-", title, "|", url)
+        title = clean(one(f.get("title")) or one(d.get("title")))
+        artist = clean(one(f.get("artist")) or one(f.get("creator")) or one(d.get("creator")))
+        lic = lic_label(one(d.get("licenseurl")))
+        print("[archive]", artist, "-", title, "|", lic, "|", url)
         if DRY:
             return False
         if not fetch(url, "https://archive.org/"):
             continue
         name = (artist + " - " if artist else "") + title
-        cap = "🎵 " + name + "\n\n#آهنگ_خارجی\nمنبع: Internet Archive، مجوز آزاد (CC)\n" + lic + "\nhttps://archive.org/details/" + ident + "\n" + CHAT
+        cap = "🎵 " + name + "\n\n#آهنگ_خارجی\nمجوز: " + lic + "\n" + CHAT
         if upload(cap, title, artist):
             sent.append("ia:" + ident)
             save(sent)
@@ -179,9 +198,11 @@ def pick(x):
 def send(x, m, url):
     if not fetch(url, x["link"] or "https://google.com"):
         return False
-    name = (m["artist"] + " - " if m["artist"] else "") + m["title"]
+    title = clean(m["title"])
+    artist = clean(m["artist"])
+    name = (artist + " - " if artist else "") + title
     tag = "#ریمیکس" if m.get("kind") == "mix" else "#آهنگ_جدید"
-    return upload("🎵 " + name + "\n\n" + tag + "\n" + CHAT, m["title"], m["artist"])
+    return upload("🎵 " + name + "\n\n" + tag + "\n" + CHAT, title, artist)
 
 
 def main():
