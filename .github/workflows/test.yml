@@ -5,9 +5,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for d in download1music.ir music-fa.com nex1music.ir ganja2music.com melovaz.ir golchinmusic.com bia2.com mrtehran.com; do
+          UA="Mozilla/5.0"
+          for d in pop-music.ir music303.com ganja2music.com melovaz.ir download1music.ir; do
             echo "=========== $d"
-            curl -sL -m 25 -A "Mozilla/5.0" -o /tmp/f.txt -w "feed status: %{http_code}\n" "https://$d/feed/" || echo FAILED
-            echo "mp3 in feed: $(grep -oE "https?://[^\"' <]+\.mp3" /tmp/f.txt | wc -l)"
-            grep -o "<title>[^<]*</title>" /tmp/f.txt | sed -n '2,4p'
+            curl -sL -m 25 -A "$UA" -o /tmp/f.xml -w "feed: %{http_code}\n" "https://$d/feed/" || echo FAILED
+            for l in $(grep -o "<link>[^<]*</link>" /tmp/f.xml | sed -n '2,3p' | sed 's/<[^>]*>//g'); do
+              echo "post: $l"
+              curl -sL -m 25 -A "$UA" -o /tmp/p.html "$l"
+              m=$(grep -oE "https?://[^\"' <]+\.mp3" /tmp/p.html | grep -viE "preview|sample" | head -1)
+              echo "mp3: $m"
+              if [ -n "$m" ]; then curl -sIL -m 20 -A "$UA" -e "$l" "$m" | grep -iE "^HTTP|^content-length" | tail -2; fi
+            done
           done
