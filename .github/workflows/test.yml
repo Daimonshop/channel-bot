@@ -6,14 +6,14 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0"
-          for d in pop-music.ir music303.com ganja2music.com melovaz.ir download1music.ir; do
+          for d in pop-music.ir ganja2music.com; do
             echo "=========== $d"
-            curl -sL -m 25 -A "$UA" -o /tmp/f.xml -w "feed: %{http_code}\n" "https://$d/feed/" || echo FAILED
-            for l in $(grep -o "<link>[^<]*</link>" /tmp/f.xml | sed -n '2,3p' | sed 's/<[^>]*>//g'); do
-              echo "post: $l"
-              curl -sL -m 25 -A "$UA" -o /tmp/p.html "$l"
-              m=$(grep -oE "https?://[^\"' <]+\.mp3" /tmp/p.html | grep -viE "preview|sample" | head -1)
-              echo "mp3: $m"
-              if [ -n "$m" ]; then curl -sIL -m 20 -A "$UA" -e "$l" "$m" | grep -iE "^HTTP|^content-length" | tail -2; fi
-            done
+            curl -sL -m 25 -A "$UA" -o /tmp/f.xml -w "feed: %{http_code} type: %{content_type} size: %{size_download}\n" "https://$d/feed/"
+            echo "items: $(grep -o '<item' /tmp/f.xml | wc -l)"
+            head -c 250 /tmp/f.xml | tr '\n' ' '
+            echo
+            curl -sL -m 25 -A "$UA" -o /tmp/h.html -w "home: %{http_code} size: %{size_download}\n" "https://$d/"
+            echo "mp3 on home: $(grep -oE "https?://[^\"' <]+\.mp3" /tmp/h.html | wc -l)"
+            grep -oE "https?://[^\"' <]+\.mp3" /tmp/h.html | head -2
+            grep -oE "href=\"https?://$d/[^\"]+\"" /tmp/h.html | head -6
           done
