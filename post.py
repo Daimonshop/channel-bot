@@ -12,7 +12,7 @@ DRY = os.environ.get("DRY_RUN") == "true"
 MAX = 49 * 1024 * 1024
 MIN = 1000000
 MODEL = "gemini-3.5-flash-lite"
-FEEDS = ["https://music-fa.com/feed/", "https://nex1music.ir/feed/", "https://mix-music.ir/feed/"]
+FEEDS = FEEDS = ["https://music-fa.com/feed/", "https://music-fa.com/feed/?paged=2", "https://music-fa.com/feed/?paged=3", "https://mix-music.ir/feed/"]
 MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
 BAD_URL = re.compile(r"preview|sample|snippet", re.I)
 SKIP = re.compile("قصه|داستان|پادکست|کتاب صوتی|رمان", re.I)
