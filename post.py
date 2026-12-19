@@ -1,7 +1,7 @@
 import os, re, json, html, time, random, subprocess, requests
 from datetime import datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import unquote, quote
+from urllib.parse import quote
 
 print("start")
 H = {"User-Agent": "Mozilla/5.0"}
@@ -19,7 +19,7 @@ MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
 BAD_URL = re.compile(r"preview|sample|snippet", re.I)
 SKIP = re.compile("قصه|داستان|پادکست|کتاب صوتی|رمان", re.I)
 BAD = {}
-PROMPT = ("Below are numbered post titles from music websites, in Persian or English. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer or DJ name, in Persian if the title is Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (exactly one of: song, remix, mashup; remix means a remix or bootleg or edit of one song; mashup means a mashup or medley that combines several songs or artists).\n\n")
+PROMPT = ("Below are numbered post titles from Iranian music websites, in Persian or English. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer or DJ name, in Persian if the title is Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (exactly one of: song, remix, mashup; remix means a remix or bootleg or edit of one song; mashup means a mashup or medley that combines several songs or artists), iranian (true if the track is Persian-language or by an Iranian artist; false for foreign tracks).\n\n")
 
 
 def host(u):
@@ -61,29 +61,14 @@ def sig(artist, title):
     return "t:" + re.sub(r"\W+", "", (artist + title).lower())
 
 
-def one(v):
-    if isinstance(v, list):
-        v = v[0] if v else ""
-    return str(v or "").strip()
-
-
 def clean(s):
     s = str(s or "")
     s = re.sub(r"https?://\S+|www\.\S+", "", s, flags=re.I)
     s = re.sub(r"\b[\w-]+\.(?:com|net|ir|org|info|co|me|tv)\b\S*", "", s, flags=re.I)
-    s = re.sub(r"nicmusic|mix-music|musicrooz|musics-fa|music-fa|musicsfa|nex1music|house-mixes|archive\.org", "", s, flags=re.I)
+    s = re.sub(r"nicmusic|mix-music|musicrooz|musics-fa|music-fa|musicsfa|nex1music", "", s, flags=re.I)
     s = re.sub(r"\(\s*\)|\[\s*\]", "", s)
     s = re.sub(r"\s{2,}", " ", s)
     return s.strip(" -–|")
-
-
-def lic_label(u):
-    m = re.search(r"licenses/([a-z\-]+)/([\d.]+)", u or "")
-    if m:
-        return "CC " + m.group(1).upper() + " " + m.group(2)
-    if "zero" in (u or "") or "publicdomain" in (u or ""):
-        return "CC0"
-    return "CC"
 
 
 def mp3s_of(text):
@@ -121,66 +106,6 @@ def upload(cap, title, artist):
     return r.ok
 
 
-def archive_docs():
-    base = "collection:netlabels AND mediatype:audio AND licenseurl:(*creativecommons.org*)"
-    plans = [(base + " AND title:(remix OR mashup OR edit)", random.randint(1, 5)), (base, random.randint(1, 40)), (base, 1)]
-    for q, page in plans:
-        r = requests.get("https://archive.org/advancedsearch.php", params={"q": q, "fl[]": ["identifier", "title", "creator", "licenseurl"], "rows": 40, "page": page, "sort[]": "downloads desc", "output": "json"}, headers=H, timeout=40)
-        docs = r.json()["response"]["docs"]
-        if docs:
-            return docs
-    return []
-
-
-def archive_post(sent):
-    try:
-        docs = archive_docs()
-    except Exception as e:
-        print("archive failed", e)
-        return False
-    random.shuffle(docs)
-    tries = 0
-    for d in docs:
-        ident = d["identifier"]
-        if "ia:" + ident in sent:
-            continue
-        tries += 1
-        if tries > 6:
-            break
-        try:
-            files = requests.get("https://archive.org/metadata/" + ident, headers=H, timeout=40).json().get("files", [])
-        except Exception as e:
-            print("archive meta failed", e)
-            continue
-        mp3s = []
-        for f in files:
-            try:
-                size = int(f.get("size", 0))
-            except Exception:
-                size = 0
-            if f.get("name", "").lower().endswith(".mp3") and MIN < size <= MAX:
-                mp3s.append(f)
-        if not mp3s:
-            continue
-        f = random.choice(mp3s)
-        url = "https://archive.org/download/" + ident + "/" + quote(f["name"])
-        title = clean(one(f.get("title")) or one(d.get("title")))
-        artist = clean(one(f.get("artist")) or one(f.get("creator")) or one(d.get("creator")))
-        lic = lic_label(one(d.get("licenseurl")))
-        print("[archive]", artist, "-", title, "|", lic, "|", url)
-        if DRY:
-            return False
-        if not fetch(url, "https://archive.org/"):
-            continue
-        name = (artist + " - " if artist else "") + title
-        cap = "🎵 " + name + "\n\n#آهنگ_خارجی\nمجوز: " + lic + "\n" + CHAT
-        if upload(cap, title, artist):
-            sent.append("ia:" + ident)
-            save(sent)
-            return True
-    return False
-
-
 def tag(b, name):
     m = re.search("<" + name + r"[^>]*>(.*?)</" + name + ">", b, re.S)
     if not m:
@@ -211,7 +136,7 @@ def fallback(items):
             kind = "mashup"
         elif re.search("ریمیکس|remix|میکس", x["title"], re.I):
             kind = "remix"
-        res.append(dict(i=i, artist=a if b else "", title=b or t, kind=kind))
+        res.append(dict(i=i, artist=a if b else "", title=b or t, kind=kind, iranian=True))
     return res
 
 
@@ -283,9 +208,6 @@ def liked(x):
 
 def main():
     sent = json.load(open("sent.json")) if os.path.exists("sent.json") else []
-    if DRY or random.random() < 0.3:
-        if archive_post(sent):
-            return
     items = []
     for f in FEEDS:
         try:
@@ -318,7 +240,7 @@ def main():
     for i in order:
         x = top[i]
         m = meta.get(i)
-        if not m:
+        if not m or m.get("iranian") is False:
             continue
         sg = sig(clean(m["artist"]), clean(m["title"]))
         if sg in sent:
