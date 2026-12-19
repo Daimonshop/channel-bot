@@ -1,5 +1,4 @@
 import os, re, json, html, time, random, requests
-import xml.etree.ElementTree as ET
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import unquote, quote
@@ -46,7 +45,7 @@ def clean(s):
     s = str(s or "")
     s = re.sub(r"https?://\S+|www\.\S+", "", s, flags=re.I)
     s = re.sub(r"\b[\w-]+\.(?:com|net|ir|org|info|co|me|tv)\b\S*", "", s, flags=re.I)
-    s = re.sub(r"nicmusic|mix-music|musicrooz|music-fa|nex1music|house-mixes|archive\.org", "", s, flags=re.I)
+    s = re.sub(r"nicmusic|mix-music|musicrooz|musics-fa|music-fa|musicsfa|nex1music|house-mixes|archive\.org", "", s, flags=re.I)
     s = re.sub(r"\(\s*\)|\[\s*\]", "", s)
     s = re.sub(r"\s{2,}", " ", s)
     return s.strip(" -–|")
@@ -146,15 +145,28 @@ def archive_post(sent):
     return False
 
 
+def tag(b, name):
+    m = re.search("<" + name + r"[^>]*>(.*?)</" + name + ">", b, re.S)
+    if not m:
+        return ""
+    return re.sub(r"<!\[CDATA\[|\]\]>", "", m.group(1)).strip()
+
+
 def from_feed(u):
+    text = get(u).text
+    root = re.match(r"https?://[^/]+/", u).group(0)
     out = []
-    for it in ET.fromstring(get(u).content).iter("item"):
+    for b in re.findall(r"<item[ >].*?</item>", text, re.S):
         try:
-            d = parsedate_to_datetime(it.findtext("pubDate")).timestamp()
+            d = parsedate_to_datetime(tag(b, "pubDate")).timestamp()
         except Exception:
             d = 0
-        b = (it.findtext("{http://purl.org/rss/1.0/modules/content/}encoded") or "") + (it.findtext("description") or "")
-        out.append(dict(title=html.unescape(it.findtext("title") or "").strip(), link=it.findtext("link") or "", date=d, mp3s=mp3s_of(b)))
+        out.append(dict(title=html.unescape(tag(b, "title")), link=tag(b, "link") or root, date=d, mp3s=mp3s_of(html.unescape(b))))
+    if not out:
+        for m in mp3s_of(html.unescape(text))[:20]:
+            name = unquote(m.split("/")[-1])[:-4].replace("_", " ")
+            out.append(dict(title=name, link=root, date=0, mp3s=[m]))
+        print("html mode:", u, len(out))
     return out
 
 
@@ -205,8 +217,8 @@ def send(x, m, url):
     title = clean(m["title"])
     artist = clean(m["artist"])
     name = (artist + " - " if artist else "") + title
-    tag = "#ریمیکس" if m.get("kind") == "mix" else "#آهنگ_جدید"
-    return upload("🎵 " + name + "\n\n" + tag + "\n" + CHAT, title, artist)
+    tag_ = "#ریمیکس" if m.get("kind") == "mix" else "#آهنگ_جدید"
+    return upload("🎵 " + name + "\n\n" + tag_ + "\n" + CHAT, title, artist)
 
 
 def main():
@@ -217,12 +229,15 @@ def main():
     items = []
     for f in FEEDS:
         try:
-            items += from_feed(f)
+            got = from_feed(f)
+            print("feed", f, len(got))
+            items += got
         except Exception as e:
             print("feed failed", f, e)
     items = [x for x in items if not SKIP.search(x["title"])]
     items.sort(key=lambda x: -x["date"])
     top = items[:30]
+    top += [x for x in items[30:] if x["date"] == 0][:10]
     for x in top:
         if not x["mp3s"] and x["link"]:
             try:
