@@ -10,14 +10,16 @@ CHAT = os.environ["CHANNEL_ID"]
 GKEY = os.environ["GEMINI_KEY"]
 DRY = os.environ.get("DRY_RUN") == "true"
 MAX = 49 * 1024 * 1024
-MIN = 1000000
+MIN = 2500000
 MODEL = "gemini-3.5-flash-lite"
-FEEDS = FEEDS = ["https://music-fa.com/feed/", "https://music-fa.com/feed/?paged=2", "https://music-fa.com/feed/?paged=3", "https://mix-music.ir/feed/"]
+PREFER = []
+M = "https://music-fa.com/"
+FEEDS = [M + "feed/", M + "feed/?paged=2", M + "?feed=rss2&s=" + quote("ریمیکس"), M + "?feed=rss2&s=" + quote("مشاپ"), M + "?feed=rss2&s=remix"]
 MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
 BAD_URL = re.compile(r"preview|sample|snippet", re.I)
 SKIP = re.compile("قصه|داستان|پادکست|کتاب صوتی|رمان", re.I)
 BAD = {}
-PROMPT = ("Below are numbered post titles from music websites, in Persian or English. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer or DJ name, in Persian if the title is Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (the string song or the string mix; mix means a DJ mix or a remix).\n\n")
+PROMPT = ("Below are numbered post titles from music websites, in Persian or English. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer or DJ name, in Persian if the title is Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (exactly one of: song, remix, mashup; remix means a remix or bootleg or edit of one song; mashup means a mashup or medley that combines several songs or artists).\n\n")
 
 
 def host(u):
@@ -120,8 +122,9 @@ def upload(cap, title, artist):
 
 
 def archive_docs():
-    q = "collection:netlabels AND mediatype:audio AND licenseurl:(*creativecommons.org*)"
-    for page in (random.randint(1, 40), 1):
+    base = "collection:netlabels AND mediatype:audio AND licenseurl:(*creativecommons.org*)"
+    plans = [(base + " AND title:(remix OR mashup OR edit)", random.randint(1, 5)), (base, random.randint(1, 40)), (base, 1)]
+    for q, page in plans:
         r = requests.get("https://archive.org/advancedsearch.php", params={"q": q, "fl[]": ["identifier", "title", "creator", "licenseurl"], "rows": 40, "page": page, "sort[]": "downloads desc", "output": "json"}, headers=H, timeout=40)
         docs = r.json()["response"]["docs"]
         if docs:
@@ -195,11 +198,6 @@ def from_feed(u):
         except Exception:
             d = 0
         out.append(dict(title=html.unescape(tag(b, "title")), link=tag(b, "link") or root, date=d, mp3s=mp3s_of(html.unescape(b))))
-    if not out:
-        for m in mp3s_of(html.unescape(text))[:20]:
-            name = unquote(m.split("/")[-1])[:-4].replace("_", " ")
-            out.append(dict(title=name, link=root, date=0, mp3s=[m]))
-        print("html mode:", u, len(out))
     return out
 
 
@@ -208,8 +206,12 @@ def fallback(items):
     for i, x in enumerate(items):
         t = re.sub("دانلود|آهنگ|جدید|MP3", "", x["title"]).strip(" -/")
         a, _, b = t.partition(" - ")
-        mix = bool(re.search("میکس|mix|ریمیکس", x["title"], re.I))
-        res.append(dict(i=i, artist=a if b else "", title=b or t, kind="mix" if mix else "song"))
+        kind = "song"
+        if re.search("مشاپ|مدلی|mashup|medley", x["title"], re.I):
+            kind = "mashup"
+        elif re.search("ریمیکس|remix|میکس", x["title"], re.I):
+            kind = "remix"
+        res.append(dict(i=i, artist=a if b else "", title=b or t, kind=kind))
     return res
 
 
@@ -256,7 +258,7 @@ def head(u, referer):
 
 def pick(x):
     ref = x["link"] or "https://google.com"
-    for u in sorted(x["mp3s"], key=lambda u: ("320" in u, u)):
+    for u in sorted(x["mp3s"], key=lambda u: ("320" not in u, u)):
         code, s = head(u, ref)
         print("   check", code, s, u)
         if code == 200 and MIN <= s <= MAX:
@@ -270,8 +272,13 @@ def send(x, m, url):
     title = clean(m["title"])
     artist = clean(m["artist"])
     name = (artist + " - " if artist else "") + title
-    tag_ = "#ریمیکس" if m.get("kind") == "mix" else "#آهنگ_جدید"
+    k = m.get("kind")
+    tag_ = "#ریمیکس" if k == "remix" else "#مشاپ" if k == "mashup" else "#آهنگ_جدید"
     return upload("🎵 " + name + "\n\n" + tag_ + "\n" + CHAT, title, artist)
+
+
+def liked(x):
+    return any(w in x["title"] for w in PREFER)
 
 
 def main():
@@ -283,14 +290,20 @@ def main():
     for f in FEEDS:
         try:
             got = from_feed(f)
-            print("feed", f, len(got))
+            print("feed", f[:60], len(got))
             items += got
         except Exception as e:
-            print("feed failed", f, e)
-    items = [x for x in items if not SKIP.search(x["title"])]
-    items.sort(key=lambda x: -x["date"])
-    top = items[:30]
-    top += [x for x in items[30:] if x["date"] == 0][:10]
+            print("feed failed", f[:60], e)
+    seen = set()
+    uniq = []
+    for x in items:
+        k0 = (x["title"], x["mp3s"][0] if x["mp3s"] else "")
+        if k0 in seen or SKIP.search(x["title"]):
+            continue
+        seen.add(k0)
+        uniq.append(x)
+    uniq.sort(key=lambda x: -x["date"])
+    top = uniq[:70]
     for x in top:
         if not x["mp3s"] and x["link"]:
             x["mp3s"] = mp3s_of(get_text(x["link"]))
@@ -301,6 +314,7 @@ def main():
     meta = {m["i"]: m for m in classify(top)}
     order = list(range(len(top)))
     random.shuffle(order)
+    order.sort(key=lambda i: (0 if liked(top[i]) else 1, 0 if meta.get(i, {}).get("kind") in ("remix", "mashup") else 1))
     for i in order:
         x = top[i]
         m = meta.get(i)
