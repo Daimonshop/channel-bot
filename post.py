@@ -1,8 +1,8 @@
-import os, re, json, html, time, requests
+import os, re, json, html, time, random, requests
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from email.utils import parsedate_to_datetime
-from urllib.parse import unquote
+from urllib.parse import unquote, quote
 
 print("start")
 H = {"User-Agent": "Mozilla/5.0"}
@@ -14,7 +14,7 @@ MAX = 49 * 1024 * 1024
 MODEL = "gemini-3.5-flash-lite"
 FEEDS = ["https://nicmusic.net/feed/", "https://mix-music.ir/feed/"]
 MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
-PROMPT = ("Below are numbered post titles from Iranian music websites, in Persian. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer name in Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (the string song or the string mix; mix means a DJ mix or a remix), iranian (true if it is an Iranian or Persian-language track).\n\n")
+PROMPT = ("Below are numbered post titles from music websites, in Persian or English. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer or DJ name, in Persian if the title is Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (the string song or the string mix; mix means a DJ mix or a remix).\n\n")
 
 
 def get(u):
@@ -23,6 +23,97 @@ def get(u):
 
 def key(u):
     return re.sub(r"[-_ ](128|320)\.mp3$", ".mp3", u)
+
+
+def save(sent):
+    json.dump(sent[-500:], open("sent.json", "w"))
+
+
+def one(v):
+    if isinstance(v, list):
+        v = v[0] if v else ""
+    return str(v or "").strip()
+
+
+def fetch(url, referer):
+    hd = dict(H, Referer=referer)
+    n = 0
+    with requests.get(url, headers=hd, stream=True, timeout=120) as r:
+        r.raise_for_status()
+        with open("/tmp/a.mp3", "wb") as f:
+            for c in r.iter_content(1 << 16):
+                n += len(c)
+                if n > MAX:
+                    print("too big")
+                    return False
+                f.write(c)
+    return True
+
+
+def upload(cap, title, artist):
+    with open("/tmp/a.mp3", "rb") as f:
+        r = requests.post("https://api.telegram.org/bot" + TOKEN + "/sendAudio", data={"chat_id": CHAT, "caption": cap, "title": title, "performer": artist}, files={"audio": f}, timeout=300)
+    print("telegram:", r.status_code, r.text[:200])
+    return r.ok
+
+
+def archive_docs():
+    q = "collection:netlabels AND mediatype:audio AND licenseurl:(*creativecommons.org*)"
+    for page in (random.randint(1, 40), 1):
+        r = requests.get("https://archive.org/advancedsearch.php", params={"q": q, "fl[]": ["identifier", "title", "creator", "licenseurl"], "rows": 40, "page": page, "sort[]": "downloads desc", "output": "json"}, headers=H, timeout=40)
+        docs = r.json()["response"]["docs"]
+        if docs:
+            return docs
+    return []
+
+
+def archive_post(sent):
+    try:
+        docs = archive_docs()
+    except Exception as e:
+        print("archive failed", e)
+        return False
+    random.shuffle(docs)
+    tries = 0
+    for d in docs:
+        ident = d["identifier"]
+        if "ia:" + ident in sent:
+            continue
+        tries += 1
+        if tries > 6:
+            break
+        try:
+            files = requests.get("https://archive.org/metadata/" + ident, headers=H, timeout=40).json().get("files", [])
+        except Exception as e:
+            print("archive meta failed", e)
+            continue
+        mp3s = []
+        for f in files:
+            try:
+                size = int(f.get("size", 0))
+            except Exception:
+                size = 0
+            if f.get("name", "").lower().endswith(".mp3") and 500000 < size <= MAX:
+                mp3s.append(f)
+        if not mp3s:
+            continue
+        f = random.choice(mp3s)
+        url = "https://archive.org/download/" + ident + "/" + quote(f["name"])
+        title = one(f.get("title")) or one(d.get("title"))
+        artist = one(f.get("artist")) or one(f.get("creator")) or one(d.get("creator"))
+        lic = one(d.get("licenseurl"))
+        print("[archive]", artist, "-", title, "|", url)
+        if DRY:
+            return False
+        if not fetch(url, "https://archive.org/"):
+            continue
+        name = (artist + " - " if artist else "") + title
+        cap = "🎵 " + name + "\n\n#آهنگ_خارجی\nمنبع: Internet Archive، مجوز آزاد (CC)\n" + lic + "\nhttps://archive.org/details/" + ident + "\n" + CHAT
+        if upload(cap, title, artist):
+            sent.append("ia:" + ident)
+            save(sent)
+            return True
+    return False
 
 
 def from_feed(u):
@@ -50,7 +141,7 @@ def fallback(items):
         t = re.sub("دانلود|آهنگ|جدید|MP3", "", x["title"]).strip(" -/")
         a, _, b = t.partition(" - ")
         mix = bool(re.search("میکس|mix|ریمیکس", x["title"], re.I))
-        res.append(dict(i=i, artist=a if b else "", title=b or t, kind="mix" if mix else "song", iranian=True))
+        res.append(dict(i=i, artist=a if b else "", title=b or t, kind="mix" if mix else "song"))
     return res
 
 
@@ -86,26 +177,18 @@ def pick(x):
 
 
 def send(x, m, url):
-    hd = dict(H, Referer=x["link"] or "https://google.com")
-    n = 0
-    with requests.get(url, headers=hd, stream=True, timeout=120) as r:
-        r.raise_for_status()
-        with open("/tmp/a.mp3", "wb") as f:
-            for c in r.iter_content(1 << 16):
-                n += len(c)
-                if n > MAX:
-                    return False
-                f.write(c)
+    if not fetch(url, x["link"] or "https://google.com"):
+        return False
     name = (m["artist"] + " - " if m["artist"] else "") + m["title"]
-    cap = "🎵 " + name + "\n\n#آهنگ_جدید\n" + CHAT
-    with open("/tmp/a.mp3", "rb") as f:
-        r = requests.post("https://api.telegram.org/bot" + TOKEN + "/sendAudio", data={"chat_id": CHAT, "caption": cap, "title": m["title"], "performer": m["artist"]}, files={"audio": f}, timeout=300)
-    print("telegram:", r.status_code, r.text[:200])
-    return r.ok
+    tag = "#ریمیکس" if m.get("kind") == "mix" else "#آهنگ_جدید"
+    return upload("🎵 " + name + "\n\n" + tag + "\n" + CHAT, m["title"], m["artist"])
 
 
 def main():
     sent = json.load(open("sent.json")) if os.path.exists("sent.json") else []
+    if DRY or random.random() < 0.3:
+        if archive_post(sent):
+            return
     items = []
     for f in FEEDS:
         try:
@@ -129,21 +212,23 @@ def main():
     if not top:
         return
     meta = {m["i"]: m for m in classify(top)}
-    for i, x in enumerate(top):
+    order = list(range(len(top)))
+    random.shuffle(order)
+    for i in order:
+        x = top[i]
         m = meta.get(i)
-        if not m or m.get("kind") == "mix" or not m.get("iranian", True):
+        if not m:
             continue
         u, s = pick(x)
         if not u:
             continue
         d = datetime.fromtimestamp(x["date"]).strftime("%Y-%m-%d") if x["date"] else "unknown"
-        print("[song]", m["artist"], "-", m["title"], "|", d, "|", round(s / 1e6, 1), "MB |", u)
+        print("[song]", m.get("kind"), m["artist"], "-", m["title"], "|", d, "|", round(s / 1e6, 1), "MB |", u)
         if not DRY and send(x, m, u):
             sent.append(key(x["mp3s"][0]))
-            json.dump(sent[-500:], open("sent.json", "w"))
-        break
-    else:
-        print("nothing found")
+            save(sent)
+        return
+    print("nothing found")
 
 
 main()
