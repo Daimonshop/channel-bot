@@ -1,4 +1,4 @@
-import os, re, json, html, time, random, requests
+import os, re, json, html, time, random, subprocess, requests
 from datetime import datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import unquote, quote
@@ -16,11 +16,35 @@ FEEDS = ["https://music-fa.com/feed/", "https://nex1music.ir/feed/", "https://mi
 MP3 = re.compile(r'https?://[^"\'<> ]+?\.mp3', re.I)
 BAD_URL = re.compile(r"preview|sample|snippet", re.I)
 SKIP = re.compile("قصه|داستان|پادکست|کتاب صوتی|رمان", re.I)
+BAD = {}
 PROMPT = ("Below are numbered post titles from music websites, in Persian or English. Return ONLY a JSON array. One object per title with keys: i (the number), artist (singer or DJ name, in Persian if the title is Persian, empty string if unknown), title (song name only, without words like download and MP3), kind (the string song or the string mix; mix means a DJ mix or a remix).\n\n")
 
 
-def get(u):
-    return requests.get(u, headers=H, timeout=30)
+def host(u):
+    return re.sub(r"https?://([^/]+)/?.*", r"\1", u)
+
+
+def curl_text(u):
+    try:
+        p = subprocess.run(["curl", "-sL", "-m", "40", "-A", H["User-Agent"], u], capture_output=True, timeout=60)
+        return p.stdout.decode("utf-8", "ignore")
+    except Exception as e:
+        print("curl fail", str(e)[:60])
+        return ""
+
+
+def get_text(u):
+    t = ""
+    try:
+        t = requests.get(u, headers=H, timeout=30).text
+    except Exception as e:
+        print("get fail", u, str(e)[:60])
+    if "<item" not in t and ".mp3" not in t:
+        t2 = curl_text(u)
+        if t2:
+            print("curl used:", u)
+            return t2
+    return t
 
 
 def key(u):
@@ -65,18 +89,27 @@ def mp3s_of(text):
 
 
 def fetch(url, referer):
-    hd = dict(H, Referer=referer)
-    n = 0
-    with requests.get(url, headers=hd, stream=True, timeout=120) as r:
-        r.raise_for_status()
-        with open("/tmp/a.mp3", "wb") as f:
-            for c in r.iter_content(1 << 16):
-                n += len(c)
-                if n > MAX:
-                    print("too big")
-                    return False
-                f.write(c)
-    return True
+    try:
+        n = 0
+        with requests.get(url, headers=dict(H, Referer=referer), stream=True, timeout=(15, 60)) as r:
+            r.raise_for_status()
+            with open("/tmp/a.mp3", "wb") as f:
+                for c in r.iter_content(1 << 16):
+                    n += len(c)
+                    if n > MAX:
+                        print("too big")
+                        return False
+                    f.write(c)
+        return True
+    except Exception as e:
+        print("download fail, trying curl:", str(e)[:60])
+    try:
+        subprocess.run(["curl", "-sL", "-m", "150", "-A", H["User-Agent"], "-e", referer, "-o", "/tmp/a.mp3", url], timeout=170)
+        n = os.path.getsize("/tmp/a.mp3")
+        return MIN <= n <= MAX
+    except Exception as e:
+        print("curl download fail", str(e)[:60])
+        return False
 
 
 def upload(cap, title, artist):
@@ -153,7 +186,7 @@ def tag(b, name):
 
 
 def from_feed(u):
-    text = get(u).text
+    text = get_text(u)
     root = re.match(r"https?://[^/]+/", u).group(0)
     out = []
     for b in re.findall(r"<item[ >].*?</item>", text, re.S):
@@ -197,17 +230,37 @@ def classify(items):
     return fallback(items)
 
 
+def head(u, referer):
+    h = host(u)
+    if BAD.get(h, 0) >= 2:
+        return 0, 0
+    try:
+        r = requests.head(u, headers=dict(H, Referer=referer), allow_redirects=True, timeout=15)
+        s = int(r.headers.get("content-length", 0))
+        if r.status_code == 200 and s:
+            return 200, s
+    except Exception as e:
+        print("   head fail", str(e)[:50])
+    try:
+        p = subprocess.run(["curl", "-sIL", "-m", "20", "-A", H["User-Agent"], "-e", referer, u], capture_output=True, timeout=40)
+        t = p.stdout.decode("utf-8", "ignore")
+        code = re.findall(r"HTTP/[\d.]+ (\d+)", t)
+        sizes = re.findall(r"(?im)^content-length:\s*(\d+)", t)
+        if code and code[-1] == "200" and sizes:
+            return 200, int(sizes[-1])
+    except Exception as e:
+        print("   curl head fail", str(e)[:50])
+    BAD[h] = BAD.get(h, 0) + 1
+    return 0, 0
+
+
 def pick(x):
-    hd = dict(H, Referer=x["link"] or "https://google.com")
+    ref = x["link"] or "https://google.com"
     for u in sorted(x["mp3s"], key=lambda u: ("320" in u, u)):
-        try:
-            r = requests.head(u, headers=hd, allow_redirects=True, timeout=30)
-            s = int(r.headers.get("content-length", 0))
-            print("   check", r.status_code, s, u)
-            if r.status_code == 200 and MIN <= s <= MAX:
-                return u, s
-        except Exception as e:
-            print("   head fail", e)
+        code, s = head(u, ref)
+        print("   check", code, s, u)
+        if code == 200 and MIN <= s <= MAX:
+            return u, s
     return None, 0
 
 
@@ -240,10 +293,7 @@ def main():
     top += [x for x in items[30:] if x["date"] == 0][:10]
     for x in top:
         if not x["mp3s"] and x["link"]:
-            try:
-                x["mp3s"] = mp3s_of(get(x["link"]).text)
-            except Exception:
-                pass
+            x["mp3s"] = mp3s_of(get_text(x["link"]))
     top = [x for x in top if x["mp3s"] and key(x["mp3s"][0]) not in sent]
     print("candidates:", len(top))
     if not top:
@@ -269,7 +319,9 @@ def main():
             sent.append(key(x["mp3s"][0]))
             sent.append(sg)
             save(sent)
-        return
+            return
+        if DRY:
+            return
     print("nothing found")
 
 
