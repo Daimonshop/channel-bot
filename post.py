@@ -9,6 +9,9 @@ TOKEN = os.environ["TELEGRAM_TOKEN"]
 CHAT = os.environ["CHANNEL_ID"]
 GKEY = os.environ["GEMINI_KEY"]
 DRY = os.environ.get("DRY_RUN") == "true"
+for n_, v_ in (("TELEGRAM_TOKEN", TOKEN), ("CHANNEL_ID", CHAT), ("GEMINI_KEY", GKEY)):
+    if not v_:
+        print("MISSING SECRET:", n_)
 MODEL = "gemini-3.5-flash-lite"
 ITEMS = 8
 PER_POST = 4
@@ -17,14 +20,13 @@ IR = timezone(timedelta(hours=3, minutes=30))
 BBC = "https://feeds.bbci.co.uk/sport/"
 SKY = "https://www.skysports.com/rss/"
 GN = "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q="
-GNF = "https://news.google.com/rss/search?hl=fa&gl=IR&ceid=IR:fa&q="
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
 RSS = [
-    ("iran", "ورزش سه", "https://www.varzesh3.com/rss/all"),
-    ("iran", "Google News", GNF + quote("تیم ملی فوتبال ایران when:2d")),
-    ("iran", "Google News", GNF + quote("لیگ برتر فوتبال ایران when:1d")),
-    ("iran", "Google News", GNF + quote("والیبال ایران when:2d")),
-    ("iran", "Google News", GNF + quote("کشتی ایران when:2d")),
+    ("iran", "Google News", GN + quote("Iran national football team when:2d")),
+    ("iran", "Google News", GN + quote("Team Melli OR Persian Gulf Pro League when:2d")),
+    ("iran", "Google News", GN + quote("Iran volleyball OR Iran wrestling when:3d")),
+    ("iran", "Google News", GN + quote("تیم ملی ایران when:2d")),
+    ("iran", "Google News", GN + quote("ورزش ایران فوتبال when:2d")),
     ("football", "BBC Sport", BBC + "football/rss.xml"),
     ("football", "Sky Sports", SKY + "11095"),
     ("tennis", "BBC Sport", BBC + "tennis/rss.xml"),
@@ -51,7 +53,9 @@ def gemini(prompt):
             print("gemini status:", r.status_code)
             if r.status_code == 200:
                 return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-            print(r.text[:150])
+            print(r.text[:300])
+            if r.status_code in (400, 401, 403):
+                break
         except Exception as e:
             print("gemini error:", str(e)[:100])
         time.sleep(10 * (attempt + 1))
@@ -149,29 +153,35 @@ def select(items, hist):
 
 
 def fixtures(day):
-    a = (day - timedelta(days=1)).strftime("%Y%m%d")
-    b = (day + timedelta(days=1)).strftime("%Y%m%d")
+    dates = [(day + timedelta(days=d)).strftime("%Y%m%d") for d in (-1, 0, 1)]
     out = []
     for path, name in LEAGUES:
         n = 0
-        try:
-            j = requests.get(ESPN + path + "/scoreboard", params={"dates": a + "-" + b, "limit": 200}, headers=H, timeout=30).json()
-        except Exception as e:
-            print("fixtures fail", path, str(e)[:60])
-            continue
-        for ev in j.get("events", []):
+        total = 0
+        ids = set()
+        for dt in dates:
             try:
-                t = datetime.fromisoformat(ev["date"].replace("Z", "+00:00")).astimezone(IR)
-                if t.date() != day.date() or ev["status"]["type"]["state"] != "pre":
-                    continue
-                cs = ev["competitions"][0]["competitors"]
-                h = [c for c in cs if c.get("homeAway") == "home"][0]["team"]["displayName"]
-                w = [c for c in cs if c.get("homeAway") == "away"][0]["team"]["displayName"]
-                out.append(dict(league=name, t=t, home=h, away=w))
-                n += 1
-            except Exception:
+                j = requests.get(ESPN + path + "/scoreboard", params={"dates": dt}, headers=H, timeout=30).json()
+            except Exception as e:
+                print("fixtures fail", path, dt, str(e)[:60])
                 continue
-        print("fixtures", path, n)
+            for ev in j.get("events", []):
+                total += 1
+                try:
+                    if ev.get("id") in ids:
+                        continue
+                    t = datetime.fromisoformat(ev["date"].replace("Z", "+00:00")).astimezone(IR)
+                    if t.date() != day.date() or ev["status"]["type"]["state"] != "pre":
+                        continue
+                    cs = ev["competitions"][0]["competitors"]
+                    h = [c for c in cs if c.get("homeAway") == "home"][0]["team"]["displayName"]
+                    w = [c for c in cs if c.get("homeAway") == "away"][0]["team"]["displayName"]
+                    ids.add(ev.get("id"))
+                    out.append(dict(league=name, t=t, home=h, away=w))
+                    n += 1
+                except Exception:
+                    continue
+        print("fixtures", path, "events:", total, "used:", n)
     return out
 
 
