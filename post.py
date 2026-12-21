@@ -20,13 +20,15 @@ IR = timezone(timedelta(hours=3, minutes=30))
 BBC = "https://feeds.bbci.co.uk/sport/"
 SKY = "https://www.skysports.com/rss/"
 GN = "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q="
+GNF = "https://news.google.com/rss/search?hl=fa&gl=US&ceid=US:fa&q="
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
 RSS = [
-    ("iran", "Google News", GN + quote("Iran national football team when:2d")),
-    ("iran", "Google News", GN + quote("Team Melli OR Persian Gulf Pro League when:2d")),
-    ("iran", "Google News", GN + quote("Iran volleyball OR Iran wrestling when:3d")),
-    ("iran", "Google News", GN + quote("تیم ملی ایران when:2d")),
-    ("iran", "Google News", GN + quote("ورزش ایران فوتبال when:2d")),
+    ("iran", "Google News", GN + quote("Iran national football team when:3d")),
+    ("iran", "Google News", GN + quote("Team Melli football when:3d")),
+    ("iran", "Google News", GN + quote("Iran volleyball OR Iran wrestling OR Iran basketball when:4d")),
+    ("iran", "Google News", GNF + quote("تیم ملی فوتبال ایران when:3d")),
+    ("iran", "Google News", GNF + quote("لیگ برتر ایران پرسپولیس استقلال when:3d")),
+    ("iran", "Google News", GNF + quote("والیبال ایران when:4d")),
     ("football", "BBC Sport", BBC + "football/rss.xml"),
     ("football", "Sky Sports", SKY + "11095"),
     ("tennis", "BBC Sport", BBC + "tennis/rss.xml"),
@@ -34,7 +36,7 @@ RSS = [
     ("tennis", "Google News", GN + "ATP+OR+WTA+tennis+when:1d"),
     ("basketball", "BBC Sport", BBC + "basketball/rss.xml"),
     ("basketball", "Google News", GN + "NBA+when:1d"),
-    ("volleyball", "Google News", GN + "volleyball+when:2d"),
+    ("volleyball", "Google News", GN + quote('FIVB OR "Volleyball Nations League" OR "volleyball world championship" when:4d')),
     ("other", "BBC Sport", BBC + "rss.xml"),
     ("other", "Sky Sports", SKY + "12040"),
 ]
@@ -42,7 +44,7 @@ ESPN_NEWS = [("football", "soccer/eng.1"), ("football", "soccer/esp.1"), ("footb
 LEAGUES = [("soccer/eng.1", "لیگ برتر انگلیس"), ("soccer/esp.1", "لالیگا اسپانیا"), ("soccer/ita.1", "سری‌آ ایتالیا"), ("soccer/ger.1", "بوندسلیگا آلمان"), ("soccer/fra.1", "لوشامپیونه فرانسه"), ("soccer/uefa.champions", "لیگ قهرمانان اروپا"), ("soccer/uefa.europa", "لیگ اروپا"), ("basketball/nba", "NBA")]
 EMO = {"football": "⚽", "tennis": "🎾", "basketball": "🏀", "volleyball": "🏐", "other": "🏅"}
 TAG = {"football": "#فوتبال", "tennis": "#تنیس", "basketball": "#بسکتبال", "volleyball": "#والیبال", "other": "#ورزش"}
-PROMPT = ("You are a Persian sports journalist. Below is a JSON list of sports news items, in English or Persian. For each item write an ORIGINAL news post in fluent Persian (Farsi): do not copy sentences, rephrase everything in your own words. Use ONLY facts present in the item; if only a headline is given, write two faithful sentences and invent nothing. Write player, team and league names in their common Persian spellings. Keep numbers, dates and scores exact. Return ONLY a JSON array with one object per item: i (the number), skip (true if it is not real sports news, for example a quiz, advert, podcast, betting tip or live blog placeholder), sport (one of football, tennis, basketball, volleyball, other), iran (true if the news is about an Iranian team, an Iranian athlete, the Iranian national team or the Iranian league), title (short Persian headline, at most 12 words), text (4 or 5 Persian sentences when the item has enough detail, otherwise fewer).\n\n")
+PROMPT = ("You are a Persian sports journalist. Below is a JSON list of sports news items, in English or Persian. For each item write an ORIGINAL news post in fluent Persian (Farsi): do not copy sentences, rephrase everything in your own words. Use ONLY facts present in the item; if only a headline is given, write two faithful sentences and invent nothing. Write player, team and league names in their common Persian spellings. Keep numbers, dates and scores exact. Each item has a group field; for items in group iran, set skip to true if the item is about politics, war, sanctions or anything other than sport. Return ONLY a JSON array with one object per item: i (the number), skip (true if it is not real sports news, for example a quiz, advert, podcast, betting tip, politics or live blog placeholder), sport (one of football, tennis, basketball, volleyball, other), iran (true if the news is about an Iranian team, an Iranian athlete, the Iranian national team or the Iranian league), title (short Persian headline, at most 12 words), text (4 or 5 Persian sentences when the item has enough detail, otherwise fewer).\n\n")
 
 
 def gemini(prompt):
@@ -135,21 +137,21 @@ def select(items, hist):
     fresh = []
     for x in items:
         t = re.sub(r"\W+", "", x["title"].lower())[:50]
-        if not t or x["key"] in hist or t in seen or (x["ts"] and now - x["ts"] > 48 * 3600):
+        if not t or x["key"] in hist or t in seen or (x["ts"] and now - x["ts"] > 72 * 3600):
             continue
         seen.add(t)
         fresh.append(x)
     fresh.sort(key=lambda x: -x["ts"])
-    quota = {"iran": 2, "football": 2, "tennis": 1, "basketball": 1, "volleyball": 1, "other": 1}
+    quota = {"iran": 3, "football": 2, "tennis": 1, "basketball": 1, "volleyball": 1, "other": 1}
     picked = []
     for s, n in quota.items():
         picked += [x for x in fresh if x["sport"] == s][:n]
     for x in fresh:
-        if len(picked) >= ITEMS:
+        if len(picked) >= ITEMS + 2:
             break
         if x not in picked:
             picked.append(x)
-    return picked[:ITEMS]
+    return picked[:ITEMS + 2]
 
 
 def fixtures(day):
@@ -219,7 +221,7 @@ def main():
     print("picked:", len(pick))
     if not pick:
         return
-    data = [dict(i=i, summary=x["desc"][:700], title=x["title"]) for i, x in enumerate(pick)]
+    data = [dict(i=i, group=x["sport"], summary=x["desc"][:700], title=x["title"]) for i, x in enumerate(pick)]
     j = gemini(PROMPT + json.dumps(data, ensure_ascii=False))
     if not isinstance(j, list):
         print("translation failed")
@@ -231,7 +233,10 @@ def main():
         m = meta.get(i)
         if not m or m.get("skip") or not m.get("title") or not m.get("text"):
             skipped.append(x["key"])
+            print("skipped:", x["sport"], "|", x["title"][:90])
             continue
+        if len(blocks) >= ITEMS:
+            break
         s = m.get("sport") if m.get("sport") in EMO else (x["sport"] if x["sport"] in EMO else "other")
         iran = x["sport"] == "iran" or bool(m.get("iran"))
         body = ("🇮🇷" if iran else "") + EMO[s] + " " + str(m["title"]) + "\n" + str(m["text"]) + "\n(منبع: " + x["src"] + ")"
