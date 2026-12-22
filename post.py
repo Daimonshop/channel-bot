@@ -20,6 +20,7 @@ BBC = "https://feeds.bbci.co.uk/sport/"
 SKY = "https://www.skysports.com/rss/"
 GN = "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q="
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
+BLOCK = ("facebook", "instagram", "twitter", "reddit", "youtube", "tiktok", "x.com")
 RSS = [
     ("iran", "Google News", GN + quote("Iran national football team when:3d")),
     ("iran", "Google News", GN + quote("Team Melli football when:3d")),
@@ -42,7 +43,7 @@ LEAGUES = [("soccer/eng.1", "لیگ برتر انگلیس"), ("soccer/esp.1", "�
 EMO = {"football": "⚽", "tennis": "🎾", "basketball": "🏀", "volleyball": "🏐", "other": "🏅"}
 TAG = {"football": "#فوتبال", "tennis": "#تنیس", "basketball": "#بسکتبال", "volleyball": "#والیبال", "other": "#ورزش"}
 WEIGHT = {"iran": 3, "football": 3, "tennis": 1.2, "basketball": 1.2, "volleyball": 1, "other": 1}
-PROMPT = ("You are a Persian sports journalist. Below is a JSON object with two lists: published (Persian headlines already posted on the channel) and items (new English or Persian sports news items). For each item write an ORIGINAL news post in fluent Persian (Farsi): do not copy sentences, rephrase everything in your own words. Use ONLY facts present in the item; if only a headline is given, write two faithful sentences and invent nothing. Write player, team and league names in their common Persian spellings. Keep numbers, dates and scores exact. Keep the text under 600 characters. For items in group iran, set skip to true if the item is about politics, war, sanctions or anything other than sport. Return ONLY a JSON array with one object per item: i (the number), skip (true if it is not real sports news, for example a quiz, advert, podcast, betting tip, politics or live blog placeholder), dup (true if the item reports the same event or story as any headline in published, or as an earlier item in items), sport (one of football, tennis, basketball, volleyball, other), iran (true if the news is about an Iranian team, an Iranian athlete, the Iranian national team or the Iranian league), title (short Persian headline, at most 12 words), text (3 or 4 Persian sentences).\n\n")
+PROMPT = ("You are a Persian sports journalist. Below is a JSON object with two lists: published (Persian headlines already posted on the channel) and items (new English or Persian sports news items). For each item write an ORIGINAL news post in fluent Persian (Farsi): do not copy sentences, rephrase everything in your own words. Use ONLY facts present in the item; if only a headline is given, write two faithful sentences and invent nothing. Write player, team and league names in their common Persian spellings. Keep numbers, dates and scores exact. Keep the text under 600 characters. For items in group iran, set skip to true if the item is about politics, war, sanctions or anything other than sport. Return ONLY a JSON array with one object per item: i (the number), skip (true if it is not real sports news, for example a quiz, advert, podcast, betting tip, politics or live blog placeholder), dup (true if the item reports the same event or story as any headline in published, or as an earlier item in items), sport (one of football, tennis, basketball, volleyball, other), iran (true ONLY if the news is genuinely about an Iranian team, an Iranian athlete, the Iranian national team or the Iranian league; false if Iran is just mentioned or the news is about other countries), title (short Persian headline, at most 12 words), text (3 or 4 Persian sentences).\n\n")
 
 
 def load():
@@ -110,7 +111,7 @@ def send_post(cap, imgs):
                     return True
         except Exception as e:
             print("photo fail", str(e)[:60])
-    return tg(cap)
+    return False
 
 
 def tag(b, n):
@@ -174,6 +175,8 @@ def gn_image(link):
         r = requests.post("https://news.google.com/_/DotsSplashUi/data/batchexecute", headers=dict(H, **{"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"}), data=body, timeout=20)
         real = json.loads(json.loads(r.text.split("\n\n")[1])[0][2])[1]
         print("gn real url:", real[:80])
+        if any(b in real.lower() for b in ("facebook.com", "instagram.com", "twitter.com", "x.com", "reddit.com", "youtube.com", "tiktok.com")):
+            return []
         return page_image(real)
     except Exception as e:
         print("gn image fail", str(e)[:60])
@@ -193,6 +196,8 @@ def rss_items(sport, src, url):
             if t:
                 title, s = t, p
             desc = ""
+            if any(k in s.lower() for k in BLOCK):
+                continue
         try:
             ts = parsedate_to_datetime(tag(b, "pubDate")).timestamp()
         except Exception:
@@ -253,8 +258,9 @@ def candidates(items, keys):
         del pool[s]
     out = []
     for s in order:
-        out += [x for x in fresh if x["sport"] == s][:2]
-    return out[:8]
+        lst = sorted([x for x in fresh if x["sport"] == s], key=lambda x: (0 if x["imgs"] else 1, -x["ts"]))
+        out += lst[:2]
+    return out[:12]
 
 
 def build(title, text, s, iran, src):
@@ -356,8 +362,12 @@ def main():
             continue
         if posted or not m.get("title") or not m.get("text"):
             continue
+        iran = bool(m.get("iran"))
+        if x["sport"] == "iran" and not iran:
+            print("skipped: not about iran |", x["title"][:80])
+            st["keys"].append(x["key"])
+            continue
         s = m.get("sport") if m.get("sport") in EMO else (x["sport"] if x["sport"] in EMO else "other")
-        iran = x["sport"] == "iran" or bool(m.get("iran"))
         imgs = x["imgs"]
         if not imgs:
             if x["gn"]:
@@ -365,6 +375,10 @@ def main():
             elif x["key"].startswith("http"):
                 imgs = page_image(x["key"])
                 print("image from page:", len(imgs))
+        if not imgs:
+            print("no image, next:", x["title"][:80])
+            st["keys"].append(x["key"])
+            continue
         cap = build(str(m["title"]), str(m["text"]), s, iran, x["src"])
         print(cap)
         print("images:", imgs[:2])
@@ -373,6 +387,8 @@ def main():
             if not DRY:
                 st["keys"].append(x["key"])
                 st["titles"].append(str(m["title"]))
+    if not posted:
+        print("nothing posted this run")
     if not DRY:
         save(st)
 
