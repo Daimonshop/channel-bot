@@ -240,7 +240,7 @@ def candidates(items, keys):
             continue
         seen.add(t)
         fresh.append(x)
-    fresh.sort(key=lambda x: (0 if x["imgs"] else 1, -x["ts"]))
+    fresh.sort(key=lambda x: -x["ts"])
     pool = dict(WEIGHT)
     order = []
     while pool:
@@ -354,7 +354,13 @@ def main():
             continue
         s = m.get("sport") if m.get("sport") in EMO else (x["sport"] if x["sport"] in EMO else "other")
         iran = x["sport"] == "iran" or bool(m.get("iran"))
-        imgs = x["imgs"] or (gn_image(x["key"]) if x["gn"] else [])
+        imgs = x["imgs"]
+        if not imgs:
+            if x["gn"]:
+                imgs = gn_image(x["key"])
+            elif x["key"].startswith("http"):
+                imgs = page_image(x["key"])
+                print("image from page:", len(imgs))
         cap = build(str(m["title"]), str(m["text"]), s, iran, x["src"])
         print(cap)
         print("images:", imgs[:2])
