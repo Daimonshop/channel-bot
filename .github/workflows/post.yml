@@ -1,16 +1,8 @@
 name: daily-post
 on:
   schedule:
-    - cron: "47 4 * * *"
-    - cron: "27 6 * * *"
-    - cron: "7 8 * * *"
-    - cron: "47 9 * * *"
-    - cron: "27 11 * * *"
-    - cron: "7 13 * * *"
-    - cron: "47 14 * * *"
-    - cron: "27 16 * * *"
-    - cron: "7 18 * * *"
-    - cron: "47 19 * * *"
+    - cron: "17 4-19 * * *"
+    - cron: "47 6,10,14,18 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
