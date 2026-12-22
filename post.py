@@ -13,21 +13,19 @@ for n_, v_ in (("TELEGRAM_TOKEN", TOKEN), ("CHANNEL_ID", CHAT), ("GEMINI_KEY", G
     if not v_:
         print("MISSING SECRET:", n_)
 API = "https://api.telegram.org/bot" + TOKEN + "/"
-MODEL = "gemini-3.5-flash-lite"
+MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
 HIST = "news_sent.json"
 IR = timezone(timedelta(hours=3, minutes=30))
 BBC = "https://feeds.bbci.co.uk/sport/"
 SKY = "https://www.skysports.com/rss/"
 GN = "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q="
-GNF = "https://news.google.com/rss/search?hl=fa&gl=US&ceid=US:fa&q="
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
 RSS = [
     ("iran", "Google News", GN + quote("Iran national football team when:3d")),
     ("iran", "Google News", GN + quote("Team Melli football when:3d")),
     ("iran", "Google News", GN + quote("Iran volleyball OR Iran wrestling OR Iran basketball when:4d")),
-    ("iran", "Google News", GNF + quote("تیم ملی فوتبال ایران when:3d")),
-    ("iran", "Google News", GNF + quote("لیگ برتر ایران پرسپولیس استقلال when:3d")),
-    ("iran", "Google News", GNF + quote("والیبال ایران when:4d")),
+    ("iran", "Google News", GN + quote("Persepolis OR Esteghlal OR Sepahan football when:4d")),
+    ("iran", "Google News", GN + quote("Iranian athlete OR Iran taekwondo OR Iran weightlifting when:4d")),
     ("football", "BBC Sport", BBC + "football/rss.xml"),
     ("football", "Sky Sports", SKY + "11095"),
     ("tennis", "BBC Sport", BBC + "tennis/rss.xml"),
@@ -69,19 +67,25 @@ def save(st):
 
 
 def gemini(prompt):
-    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
-    for attempt in range(4):
-        try:
-            r = requests.post(url, headers={"x-goog-api-key": GKEY}, json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=90)
-            print("gemini status:", r.status_code)
-            if r.status_code == 200:
-                return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-            print(r.text[:300])
-            if r.status_code in (400, 401, 403):
-                break
-        except Exception as e:
-            print("gemini error:", str(e)[:100])
-        time.sleep(10 * (attempt + 1))
+    dead = set()
+    for rnd in range(3):
+        for md in MODELS:
+            if md in dead:
+                continue
+            url = "https://generativelanguage.googleapis.com/v1beta/models/" + md + ":generateContent"
+            try:
+                r = requests.post(url, headers={"x-goog-api-key": GKEY}, json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=90)
+                print("gemini", md, r.status_code)
+                if r.status_code == 200:
+                    return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+                print(r.text[:200])
+                if r.status_code == 404:
+                    dead.add(md)
+                elif r.status_code in (400, 401, 403):
+                    return None
+            except Exception as e:
+                print("gemini error", md, str(e)[:100])
+        time.sleep(15 * (rnd + 1))
     return None
 
 
