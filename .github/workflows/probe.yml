@@ -1,0 +1,20 @@
+name: probe-video
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
+          echo "=== reddit"
+          curl -s -m 25 -A "$UA" -o /tmp/r.json -w "status: %{http_code}\n" "https://www.reddit.com/r/sports/top.json?t=week&limit=5"
+          head -c 200 /tmp/r.json; echo
+          echo "=== telegram preview"
+          curl -s -m 25 -A "$UA" -o /tmp/t.html -w "status: %{http_code}\n" "https://t.me/s/durov"
+          echo "messages: $(grep -o 'tgme_widget_message_wrap' /tmp/t.html | wc -l)"
+          echo "video tags: $(grep -o 'tgme_widget_message_video' /tmp/t.html | wc -l)"
+          echo "=== youtube"
+          pip install -q yt-dlp
+          yt-dlp --simulate --no-warnings --print "%(title)s | %(duration)s" "ytsearch3:funny sports fails compilation" 2>&1 | head -8
+          echo "=== streamable"
+          curl -s -m 25 -A "$UA" -o /dev/null -w "status: %{http_code}\n" "https://streamable.com/"
