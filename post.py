@@ -27,9 +27,6 @@ RSS = [
     ("iran", "Google News", GN + quote("Iran volleyball OR Iran wrestling OR Iran basketball when:4d")),
     ("iran", "Google News", GN + quote("Persepolis OR Esteghlal OR Sepahan football when:4d")),
     ("iran", "Google News", GN + quote("Iranian athlete OR Iran taekwondo OR Iran weightlifting when:4d")),
-    ("funny", "Google News", GN + quote("funniest OR hilarious OR bizarre OR blooper sports moment when:3d")),
-    ("funny", "Google News", GN + quote("football OR basketball OR tennis viral funny moment when:3d")),
-    ("funny", "Google News", GN + quote("site:theonion.com sports when:14d")),
     ("football", "BBC Sport", BBC + "football/rss.xml"),
     ("football", "Sky Sports", SKY + "11095"),
     ("tennis", "BBC Sport", BBC + "tennis/rss.xml"),
@@ -45,8 +42,8 @@ ESPN_NEWS = [("football", "soccer/eng.1"), ("football", "soccer/esp.1"), ("footb
 LEAGUES = [("soccer/eng.1", "لیگ برتر انگلیس"), ("soccer/esp.1", "لالیگا اسپانیا"), ("soccer/ita.1", "سری‌آ ایتالیا"), ("soccer/ger.1", "بوندسلیگا آلمان"), ("soccer/fra.1", "لوشامپیونه فرانسه"), ("soccer/uefa.champions", "لیگ قهرمانان اروپا"), ("soccer/uefa.europa", "لیگ اروپا"), ("basketball/nba", "NBA")]
 EMO = {"football": "⚽", "tennis": "🎾", "basketball": "🏀", "volleyball": "🏐", "other": "🏅"}
 TAG = {"football": "#فوتبال", "tennis": "#تنیس", "basketball": "#بسکتبال", "volleyball": "#والیبال", "other": "#ورزش"}
-WEIGHT = {"iran": 3, "football": 3, "funny": 2, "tennis": 1.2, "basketball": 1.2, "volleyball": 1, "other": 1}
-PROMPT = ("You are a Persian sports journalist. Below is a JSON object with two lists: published (Persian headlines already posted on the channel) and items (new English or Persian sports news items). For each item write an ORIGINAL news post in fluent Persian (Farsi): do not copy sentences, rephrase everything in your own words. Use ONLY facts present in the item; if only a headline is given, write two faithful sentences and invent nothing. Write player, team and league names in their common Persian spellings. Keep numbers, dates and scores exact. Keep the text under 600 characters. For items in group iran, set skip to true if the item is about politics, war, sanctions or anything other than sport. Items in group funny are light-hearted, odd or humorous sports stories: write them in a witty, playful but family-friendly Persian tone (no insults, no vulgarity, no politics, no religion) while keeping every fact exact, and set funny to true for them. If the source is a satirical site such as The Onion, the story is fictional: begin the text with the words (طنز و ساختگی) and set satire to true. Return ONLY a JSON array with one object per item: i (the number), skip (true if it is not real sports news or sports satire, for example a quiz, advert, podcast, betting tip, politics or live blog placeholder), dup (true if the item reports the same event or story as any headline in published, or as an earlier item in items), sport (one of football, tennis, basketball, volleyball, other), iran (true ONLY if the news is genuinely about an Iranian team, an Iranian athlete, the Iranian national team or the Iranian league; false if Iran is just mentioned or the news is about other countries), funny (true for humorous items), satire (true for fictional satire), title (short Persian headline, at most 12 words), text (3 or 4 Persian sentences).\n\n")
+WEIGHT = {"iran": 3, "football": 3, "tennis": 1.2, "basketball": 1.2, "volleyball": 1, "other": 1}
+PROMPT = ("You are a Persian sports journalist. Below is a JSON object with two lists: published (Persian headlines already posted on the channel) and items (new English or Persian sports news items). For each item write an ORIGINAL news post in fluent Persian (Farsi): do not copy sentences, rephrase everything in your own words. Use ONLY facts present in the item; if only a headline is given, write two faithful sentences and invent nothing. Write player, team and league names in their common Persian spellings. Keep numbers, dates and scores exact. Keep the text under 600 characters. For items in group iran, set skip to true if the item is about politics, war, sanctions or anything other than sport. Return ONLY a JSON array with one object per item: i (the number), skip (true if it is not real sports news, for example a quiz, advert, podcast, betting tip, politics or live blog placeholder), dup (true if the item reports the same event or story as any headline in published, or as an earlier item in items), sport (one of football, tennis, basketball, volleyball, other), iran (true ONLY if the news is genuinely about an Iranian team, an Iranian athlete, the Iranian national team or the Iranian league; false if Iran is just mentioned or the news is about other countries), title (short Persian headline, at most 12 words), text (3 or 4 Persian sentences).\n\n")
 
 
 def load():
@@ -248,7 +245,7 @@ def candidates(items, keys):
     fresh = []
     for x in items:
         t = re.sub(r"\W+", "", x["title"].lower())[:50]
-        if not t or x["key"] in keys or t in seen or (x["ts"] and now - x["ts"] > 72 * 3600 and x["sport"] != "funny") or (x["ts"] and now - x["ts"] > 14 * 86400):
+        if not t or x["key"] in keys or t in seen or (x["ts"] and now - x["ts"] > 72 * 3600):
             continue
         seen.add(t)
         fresh.append(x)
@@ -266,9 +263,9 @@ def candidates(items, keys):
     return out[:12]
 
 
-def build(title, text, s, iran, src, funny):
-    head = ("🇮🇷" if iran else "") + ("😂" if funny else "") + EMO[s] + " " + title
-    tags = TAG[s] + (" #ورزش_ایران" if iran else "") + (" #طنز_ورزشی" if funny else "") + " #ورزشی"
+def build(title, text, s, iran, src):
+    head = ("🇮🇷" if iran else "") + EMO[s] + " " + title
+    tags = TAG[s] + (" #ورزش_ایران" if iran else "") + " #ورزشی"
     tail = "\n\n(منبع: " + src + ")\n" + tags + "\n" + CHAT
     room = 1024 - len(head) - len(tail) - 2
     sents = re.split(r"(?<=[.!؟?])\s+", text.strip())
@@ -348,7 +345,7 @@ def main():
     print("candidates:", len(cand))
     if not cand:
         return
-    data = {"published": st["titles"][-30:], "items": [dict(i=i, group=x["sport"], source=x["src"], title=x["title"], summary=x["desc"][:700]) for i, x in enumerate(cand)]}
+    data = {"published": st["titles"][-30:], "items": [dict(i=i, group=x["sport"], title=x["title"], summary=x["desc"][:700]) for i, x in enumerate(cand)]}
     j = gemini(PROMPT + json.dumps(data, ensure_ascii=False))
     if not isinstance(j, list):
         print("translation failed")
@@ -370,10 +367,6 @@ def main():
             print("skipped: not about iran |", x["title"][:80])
             st["keys"].append(x["key"])
             continue
-        funny = x["sport"] == "funny" or bool(m.get("funny"))
-        text = str(m["text"])
-        if m.get("satire") and "طنز" not in text[:20]:
-            text = "(طنز و ساختگی) " + text
         s = m.get("sport") if m.get("sport") in EMO else (x["sport"] if x["sport"] in EMO else "other")
         imgs = x["imgs"]
         if not imgs:
@@ -386,7 +379,7 @@ def main():
             print("no image, next:", x["title"][:80])
             st["keys"].append(x["key"])
             continue
-        cap = build(str(m["title"]), text, s, iran, x["src"], funny)
+        cap = build(str(m["title"]), str(m["text"]), s, iran, x["src"])
         print(cap)
         print("images:", imgs[:2])
         if DRY or send_post(cap, imgs):
