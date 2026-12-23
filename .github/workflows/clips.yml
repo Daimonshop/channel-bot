@@ -1,0 +1,41 @@
+name: clips
+on:
+  schedule:
+    - cron: "7 7,11,15,19 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "فقط تست، چیزی ارسال نشود"
+        type: boolean
+        default: true
+      force:
+        description: "نادیده گرفتن فاصله ۲.۵ ساعته"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: clips
+  cancel-in-progress: false
+jobs:
+  clips:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - run: python giphy.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+          VIDEO_CHANNEL_ID: ${{ secrets.VIDEO_CHANNEL_ID }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          GIPHY_KEY: ${{ secrets.GIPHY_KEY }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+          FORCE: ${{ github.event.inputs.force }}
+      - name: save history
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add clips_sent.json || true
+          git diff --cached --quiet || (git commit -m "history" && git pull --rebase && git push)
