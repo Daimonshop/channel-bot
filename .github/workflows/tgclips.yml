@@ -1,0 +1,40 @@
+name: tgclips
+on:
+  schedule:
+    - cron: "37 9,11,12,14,15,17,18,20,21,23 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "فقط تست، چیزی ارسال نشود"
+        type: boolean
+        default: true
+      force:
+        description: "نادیده گرفتن فاصله ۵۰ دقیقه‌ای"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: tgclips
+  cancel-in-progress: false
+jobs:
+  clips:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install requests
+      - run: python tgclips.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+          VIDEO_CHANNEL_ID: ${{ secrets.VIDEO_CHANNEL_ID }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+          FORCE: ${{ github.event.inputs.force }}
+      - name: save history
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add tgclips_sent.json || true
+          git diff --cached --quiet || (git commit -m "history" && git pull --rebase && git push)
