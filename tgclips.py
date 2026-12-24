@@ -20,8 +20,8 @@ MINB = 150000
 MAXSEC = 120
 MIN_SCORE = 7
 GAP = 3000
-CHANNELS = ["prank", "animals_funny_videos", "memes_comedy", "hahafoot", "memy_pro_futbol"]
-JPROMPT = ("You are the strict editor of a funny video channel. Watch AND LISTEN to the attached short video. Set ok to true ONLY if it is genuinely FUNNY: a harmless prank, a funny animal moment, a fail or blooper, an absurd or surprising moment, a hilarious reaction, funny commentary or a comedy skit. Sports moments are welcome. It must be family-friendly: no nudity, vulgar language, gore, serious injury, animal cruelty, cruel or humiliating or frightening pranks, harassment, politics, religion, betting or gambling promotion. Give score 1 to 10 for how funny it really is. Be strict: ordinary footage, news, interviews, promos, ads, channel promotions, static images or plain text memes, and clips that are only music over a boring scene get 1 to 4. Return ONLY a JSON object with keys: ok (boolean), score (number), gist (English, at most 10 words describing the moment), dup (true if it shows the same moment as one in the published list).\n\n")
+CHANNELS = ["prank", "animals_funny_videos", "memes_comedy"]
+JPROMPT = ("You are the strict editor of a funny video channel. Watch AND LISTEN to the attached short video. Set ok to true ONLY if it is genuinely FUNNY, of any kind: a harmless prank, a funny animal, a fail or blooper, a comedy skit, a hilarious reaction or voice-over, an absurd or surprising moment, a funny meme video, or an AI-generated or edited funny video (AI-generated videos are welcome if they are really funny). It must be family-friendly: no nudity or sexual content, vulgar language, gore, serious injury, animal cruelty, cruel or humiliating or frightening pranks, harassment, politics, religion, hate, betting or gambling promotion, and no deepfake that humiliates or misleads about a real person. Give score 1 to 10 for how funny it really is. Be strict: ordinary footage, news, interviews, promos, ads, channel promotions, static images or plain text memes, and clips that are only music over a boring scene get 1 to 4. Return ONLY a JSON object with keys: ok (boolean), score (number), gist (English, at most 10 words describing the moment), dup (true if it shows the same moment or joke as one in the published list).\n\n")
 
 
 def load():
@@ -77,7 +77,7 @@ def secs(s):
 def scan(ch):
     out = []
     url = "https://t.me/s/" + ch
-    for page in range(2):
+    for page in range(3):
         try:
             t = requests.get(url, headers=H, timeout=30).text
         except Exception as e:
