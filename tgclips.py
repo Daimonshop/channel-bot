@@ -12,16 +12,16 @@ for n_, v_ in (("TELEGRAM_TOKEN", TOKEN), ("CHANNEL_ID", CHAT), ("GEMINI_KEY", G
     if not v_:
         print("MISSING SECRET:", n_)
 API = "https://api.telegram.org/bot" + TOKEN + "/"
-MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"]
+MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
 HIST = "tgclips_sent.json"
 CAPTION = ""
 MAXB = 12000000
 MINB = 150000
 MAXSEC = 120
-MIN_SCORE = 8
+MIN_SCORE = 7
 GAP = 3000
-CHANNELS = ["megakytai", "hahafoot", "memy_pro_futbol"]
-JPROMPT = ("You are the strict editor of a funny sports video channel. Watch AND LISTEN to the attached short video. Set ok to true ONLY if it is genuinely FUNNY and about sports, athletes, referees, fans or sports commentary: a blooper, fail, absurd or surprising moment, hilarious reaction, funny commentary or a comedy skit. It must be family-friendly: no nudity, vulgar language, gore, serious injury, politics, religion, betting or gambling promotion. Give score 1 to 10 for how funny it really is. Be very strict: ordinary highlights, goals, news, interviews, promos, ads, channel promotions, text or graphics, and clips that are only music over a boring scene get 1 to 4. Return ONLY a JSON object with keys: ok (boolean), score (number), gist (English, at most 10 words describing the moment), dup (true if it shows the same moment as one in the published list).\n\n")
+CHANNELS = ["prank", "animals_funny_videos", "memes_comedy", "hahafoot", "memy_pro_futbol"]
+JPROMPT = ("You are the strict editor of a funny video channel. Watch AND LISTEN to the attached short video. Set ok to true ONLY if it is genuinely FUNNY: a harmless prank, a funny animal moment, a fail or blooper, an absurd or surprising moment, a hilarious reaction, funny commentary or a comedy skit. Sports moments are welcome. It must be family-friendly: no nudity, vulgar language, gore, serious injury, animal cruelty, cruel or humiliating or frightening pranks, harassment, politics, religion, betting or gambling promotion. Give score 1 to 10 for how funny it really is. Be strict: ordinary footage, news, interviews, promos, ads, channel promotions, static images or plain text memes, and clips that are only music over a boring scene get 1 to 4. Return ONLY a JSON object with keys: ok (boolean), score (number), gist (English, at most 10 words describing the moment), dup (true if it shows the same moment as one in the published list).\n\n")
 
 
 def load():
@@ -40,26 +40,30 @@ def save(st):
     json.dump(st, open(HIST, "w"), ensure_ascii=False)
 
 
+DEAD = set()
+
+
 def gemini(parts):
-    dead = set()
-    for rnd in range(3):
+    for rnd in range(2):
         for md in MODELS:
-            if md in dead:
+            if md in DEAD:
                 continue
             url = "https://generativelanguage.googleapis.com/v1beta/models/" + md + ":generateContent"
             try:
-                r = requests.post(url, headers={"x-goog-api-key": GKEY}, json={"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=150)
+                r = requests.post(url, headers={"x-goog-api-key": GKEY}, json={"contents": [{"parts": parts}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=120)
                 print("gemini", md, r.status_code)
                 if r.status_code == 200:
                     return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-                print(r.text[:200])
-                if r.status_code == 404:
-                    dead.add(md)
+                print(r.text[:150])
+                if r.status_code in (404, 429):
+                    DEAD.add(md)
                 elif r.status_code in (400, 401, 403):
                     return None
             except Exception as e:
                 print("gemini error", md, str(e)[:100])
-        time.sleep(12 * (rnd + 1))
+        if len(DEAD) >= len(MODELS):
+            return None
+        time.sleep(10)
     return None
 
 
@@ -91,7 +95,7 @@ def scan(ch):
             v = re.search(r'<video[^>]+src="([^"]+)"', b)
             if not v:
                 continue
-            d = re.search(r'tgme_widget_message_video_duration[^>]*>([\d:]+)<', b)
+            d = re.search(r'message_video_duration[^>]*>([\d:]+)<', b)
             try:
                 dur = secs(d.group(1)) if d else 0
             except Exception:
@@ -152,7 +156,8 @@ def main():
     print("candidates:", len(cand))
     tries = 0
     posted = False
-    limit = 8 if DRY else 6
+    stats = {}
+    limit = 10 if DRY else 6
     for v in cand:
         if tries >= limit:
             break
@@ -182,10 +187,11 @@ def main():
             score = float(m.get("score") or 0)
         except Exception:
             score = 0
+        stats.setdefault(v["ch"], []).append(score)
         good = bool(m.get("ok")) and not m.get("dup") and score >= MIN_SCORE
         print("judged:", score, "| ok:", m.get("ok"), "| dup:", m.get("dup"), "|", str(m.get("gist"))[:80], "| ->", "POST" if good else "reject")
         if not good:
-            time.sleep(3)
+            time.sleep(2)
             continue
         st["keys"].append(h)
         if DRY:
@@ -197,6 +203,8 @@ def main():
             st["last"] = time.time()
             break
         time.sleep(3)
+    for ch, sc in stats.items():
+        print("channel summary", ch, "judged:", len(sc), "scores:", sc)
     if not posted and not DRY:
         print("nothing posted this run")
     if not DRY:
