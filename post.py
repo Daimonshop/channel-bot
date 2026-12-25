@@ -143,6 +143,7 @@ def normalize_title(title):
     )
 
 def is_similar(title, old_titles):
+def is_similar(title, old_titles):
 
     current = normalize_title(title)
 
@@ -181,6 +182,7 @@ def is_similar(title, old_titles):
             return True
 
     return False
+
 
 
 
