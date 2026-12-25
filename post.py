@@ -105,6 +105,42 @@ def clean_text(value):
         soup.get_text(" ")
     ).strip()
 
+def normalize_title(title):
+
+    title = str(title or "").lower()
+
+    title = re.sub(
+        r"1\s*x\s*bet|1xbet",
+        " ",
+        title,
+        flags=re.I
+    )
+
+    title = re.sub(
+        r"[^\w\s]",
+        " ",
+        title
+    )
+
+    stop_words = {
+        "شرکت", "خبر", "اعلام",
+        "کرد", "شد", "است",
+        "به", "از", "در",
+        "با", "و", "که",
+        "the", "and", "for",
+        "with", "has", "have",
+        "announces", "announced",
+        "news", "new"
+    }
+
+    words = title.split()
+
+    return set(
+        word
+        for word in words
+        if word not in stop_words
+        and len(word) > 2
+    )
 
 def is_similar(title, old_titles):
 
