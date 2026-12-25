@@ -49,8 +49,8 @@ USER_AGENT = {
 
 # Use models available to your Gemini API key.
 MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
 ]
 
 MAX_ARTICLE_AGE_DAYS = 14
