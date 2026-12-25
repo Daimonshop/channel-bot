@@ -43,10 +43,10 @@ USER_AGENT = {
     )
 }
 
+# مدل‌های معتبر طبق خطای API (دسامبر ۲۰۲۶)
 MODELS = [
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-    "gemini-1.5-flash-8b",
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
 ]
 
 # ==================================================
@@ -378,7 +378,7 @@ def gemini(prompt, max_attempts=4):
                 )
 
                 if response.status_code != 200:
-                    print(response.text[:250])
+                    print(response.text[:300])
                     continue
 
                 result = response.json()
@@ -487,7 +487,7 @@ def make_jpeg(url, article_url):
 
         image = image.convert("RGB")
 
-        # Keep higher quality
+        # کیفیت بالاتر
         image.thumbnail((2400, 2400))
 
         output = BytesIO()
