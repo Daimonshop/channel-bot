@@ -207,8 +207,8 @@ Your task is to prepare Persian news articles about 1xBet.
 
 STRICT RULES:
 
-1. Only publish genuine news directly related to 1xBet company (announcements, partnerships, sponsorships, technology, business, regulatory, awards, official products).
-2. REJECT completely: betting tips, predictions, odds, match previews, "прогноз", "tip", "prediction", freebet offers, review sites that are not real news.
+1. Only publish genuine news directly related to 1xBet company (announcements, partnerships, sponsorships, technology, business, regulatory, awards, official products, charity).
+2. REJECT completely: betting tips, predictions, odds, match previews, "прогноз", "tip", "prediction", freebet offers, review sites.
 3. Translate naturally into Persian (Farsi).
 4. Never invent facts, dates, names or numbers.
 5. Write an attractive but factual headline.
@@ -268,7 +268,7 @@ def gemini(prompt, max_attempts=4):
 
 
 # ==================================================
-# 6. IMAGE EXTRACTION (قوی‌تر و کمتر سخت‌گیر)
+# 6. IMAGE EXTRACTION (فیلتر قوی برای رد لوگو و عکس گوگل)
 # ==================================================
 
 def valid_url(url):
@@ -310,6 +310,18 @@ def get_page_images(article_url):
     return list(dict.fromkeys(images))
 
 
+def is_bad_image_url(url):
+    """فیلتر قوی برای رد لوگو، آیکون، گوگل و عکس‌های بی‌ربط"""
+    lower = url.lower()
+    bad_keywords = [
+        "logo", "icon", "avatar", "favicon", "pixel", "1x1", "blank",
+        "sprite", "placeholder", "default", "no-image", "dummy",
+        "google", "gstatic", "googleusercontent", "drive", "lh3.google",
+        "ytimg", "twitter.com/i/", "facebook.com", "emoji"
+    ]
+    return any(k in lower for k in bad_keywords) or lower.endswith((".svg", ".gif", ".ico"))
+
+
 def make_jpeg(url, article_url):
     try:
         headers = {**USER_AGENT, "Referer": article_url}
@@ -317,13 +329,26 @@ def make_jpeg(url, article_url):
         response.raise_for_status()
 
         content = response.content
-        if len(content) < 4000:
+        if len(content) < 10000:          # خیلی کوچک = لوگو
             return None
         if len(content) > 15 * 1024 * 1024:
             return None
 
         image = Image.open(BytesIO(content))
         image = image.convert("RGB")
+
+        # مهم: ابعاد واقعی عکس را چک کن (لوگوها معمولاً کوچک هستند)
+        width, height = image.size
+        if width < 500 or height < 300:
+            print(f"Image too small: {width}x{height} → rejected")
+            return None
+
+        # نسبت تصویر خیلی عجیب نباشد
+        ratio = width / height
+        if ratio < 0.4 or ratio > 3.5:
+            print(f"Bad aspect ratio: {ratio:.2f} → rejected")
+            return None
+
         image.thumbnail((2200, 2200), Image.Resampling.LANCZOS)
 
         output = BytesIO()
@@ -335,12 +360,9 @@ def make_jpeg(url, article_url):
             image.save(output, format="JPEG", quality=72, optimize=True)
             output.seek(0)
 
-        if output.getbuffer().nbytes < 8000:
-            return None
-
         return output
     except Exception as e:
-        print("IMAGE DOWNLOAD ERROR:", url[:80], "→", str(e)[:80])
+        print("IMAGE DOWNLOAD ERROR:", url[:70], "→", str(e)[:70])
         return None
 
 
@@ -355,19 +377,15 @@ def get_article_photo(article):
         if not valid_url(url):
             continue
 
-        # فیلتر خیلی نرم‌تر
-        lower = url.lower()
-        if any(x in lower for x in ["logo", "icon", "avatar", "pixel", "1x1", "blank", "sprite"]):
-            continue
-        if lower.endswith((".svg", ".gif")):
+        if is_bad_image_url(url):
             continue
 
         photo = make_jpeg(url, article["link"])
         if photo:
-            print(">>> GOOD IMAGE ACCEPTED:", url[:100])
+            print(">>> REAL PHOTO ACCEPTED:", url[:100])
             return photo
 
-    print(">>> NO USABLE IMAGE")
+    print(">>> NO REAL PHOTO FOUND")
     return None
 
 
@@ -442,7 +460,7 @@ def main():
             continue
         candidates.append(article)
 
-    candidates = candidates[:25]  # بیشتر تا شانس عکس بیشتر شود
+    candidates = candidates[:25]
     print("NEW CANDIDATES:", len(candidates), flush=True)
 
     if not candidates:
@@ -492,11 +510,11 @@ def main():
         if not title or not body or len(title) > 150 or len(body) < 55:
             continue
 
-        # ========== فقط با عکس واقعی ==========
+        # فقط عکس واقعی مربوط به مطلب
         photo = get_article_photo(article)
 
         if not photo:
-            print("NO PHOTO → REJECT:", title[:70])
+            print("NO REAL PHOTO → REJECT:", title[:70])
             history["keys"].append(article["link"])
             continue
 
@@ -514,14 +532,14 @@ def main():
             history["keys"].append(article["link"])
             history["titles"].append(title)
             save_history(history)
-            print(">>> SUCCESS: NEWS + PHOTO PUBLISHED <<<", flush=True)
+            print(">>> SUCCESS: NEWS + REAL PHOTO PUBLISHED <<<", flush=True)
             published = True
             break
         else:
             print("TELEGRAM SEND FAILED")
 
     if not published:
-        print("NO POST WITH PHOTO PUBLISHED IN THIS RUN")
+        print("NO POST WITH REAL PHOTO PUBLISHED IN THIS RUN")
 
     if not DRY_RUN:
         save_history(history)
