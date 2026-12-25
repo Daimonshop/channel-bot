@@ -45,15 +45,12 @@ MODELS = [
 ]
 
 # ==================================================
-# 2. NEWS SOURCES (منابع بیشتر)
+# 2. NEWS SOURCES (منابع بیشتر و بهتر)
 # ==================================================
 
 SEARCHES = [
-    # عمومی
-    ('"1xBet" when:14d', "en-US", "US", "US:en"),
-    ('"1xBet" (sponsorship OR partnership OR announces OR launch OR deal) when:14d', "en-US", "US", "US:en"),
-    
-    # سایت‌های تخصصی iGaming
+    ('"1xBet" (sponsorship OR partnership OR announces OR deal OR launch OR charity) when:14d', "en-US", "US", "US:en"),
+    ('"1xBet" when:7d', "en-US", "US", "US:en"),
     ('site:yogonet.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:igamingbusiness.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:focusgn.com "1xBet" when:14d', "en-US", "US", "US:en"),
@@ -61,18 +58,11 @@ SEARCHES = [
     ('site:calvinayre.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:gamblinginsider.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:igamingtoday.com "1xBet" when:14d', "en-US", "US", "US:en"),
-    ('site:casino.org "1xBet" when:14d', "en-US", "US", "US:en"),
-    
-    # روسی
-    ('"1xBet" новости when:14d', "ru", "RU", "RU:ru"),
-    ('"1xBet" (партнерство OR спонсор OR запуск) when:14d', "ru", "RU", "RU:ru"),
-    ('site:championat.com "1xBet" when:14d', "ru", "RU", "RU:ru"),
-    
-    # اسپانیایی / پرتغالی / فرانسوی / عربی
+    ('"1xBet" новости (партнерство OR спонсор OR запуск OR акция) when:14d', "ru", "RU", "RU:ru"),
+    ('"1xBet" новости when:7d', "ru", "RU", "RU:ru"),
     ('"1xBet" noticias when:14d', "es", "ES", "ES:es"),
     ('"1xBet" notícias when:14d', "pt-BR", "BR", "BR:pt"),
     ('"1xBet" actualités when:14d', "fr", "FR", "FR:fr"),
-    ('"1xBet" أخبار when:14d', "ar", "SA", "SA:ar"),
 ]
 
 def rss_url(query, hl, gl, ceid):
@@ -119,7 +109,7 @@ def normalize_title(value):
 
 
 # ==================================================
-# 4. RSS COLLECTION
+# 4. RSS
 # ==================================================
 
 def clean_text(value):
@@ -144,7 +134,6 @@ def extract_rss_images(item):
             url = element.attrib.get("url", "")
             if url:
                 images.append(url)
-
     description = xml_value(item, "description")
     for match in re.findall(r'<img[^>]+src=["\']([^"\']+)', description, re.I):
         images.append(html.unescape(match))
@@ -162,14 +151,12 @@ def collect_news():
             response.raise_for_status()
             root = ET.fromstring(response.content)
             entries = root.findall(".//item")
-
-            print("RSS:", hl, "articles:", len(entries), flush=True)
+            print("RSS:", hl, "→", len(entries), flush=True)
 
             for item in entries:
                 title = clean_text(xml_value(item, "title"))
                 description = clean_text(xml_value(item, "description"))
                 link = xml_value(item, "link").strip()
-
                 if not title or not link:
                     continue
 
@@ -185,7 +172,7 @@ def collect_news():
                     published = published.astimezone(timezone.utc)
                     if (now - published).total_seconds() > 14 * 86400:
                         continue
-                except Exception:
+                except:
                     published = now
 
                 articles.append({
@@ -196,13 +183,9 @@ def collect_news():
                     "images": extract_rss_images(item)
                 })
         except Exception as e:
-            print("RSS FAILED:", hl, str(e)[:120], flush=True)
+            print("RSS FAILED:", hl, str(e)[:100], flush=True)
 
-    unique = {}
-    for article in articles:
-        if article["link"] not in unique:
-            unique[article["link"]] = article
-
+    unique = {a["link"]: a for a in articles}
     result = list(unique.values())
     result.sort(key=lambda x: x["date"], reverse=True)
     print("TOTAL UNIQUE NEWS:", len(result), flush=True)
@@ -214,36 +197,26 @@ def collect_news():
 # ==================================================
 
 PROMPT = """
-You are a professional international news editor.
+You are a professional news editor for 1xBet.
 
-Your task is to prepare Persian news articles about 1xBet.
+Only accept REAL company news: partnerships, sponsorships, official announcements, charity, awards, product launches, business deals.
 
-STRICT RULES:
+REJECT: predictions, tips, odds, promotions, freebet, how-to guides, app download guides, reviews.
 
-1. Only publish genuine news directly related to 1xBet company (announcements, partnerships, sponsorships, technology, business, regulatory, awards, charity, official products).
-2. REJECT completely: betting tips, predictions, odds, match previews, "прогноз", "tip", "prediction", freebet offers, pure review sites.
-3. Translate naturally into Persian (Farsi).
-4. Never invent facts, dates, names or numbers.
-5. Write an attractive but factual headline.
-6. Write 3 to 5 informative Persian sentences.
-7. Do not mention the news source or include any URL.
-8. Always write the brand exactly as "1xBet".
-9. If the article is not real company news → set skip=true.
+Translate to natural Persian.
+Write 3-5 sentences.
+Brand name must be exactly "1xBet".
+Do not mention source.
 
-Return ONLY a valid JSON array.
-Each object: i, skip, dup, title, text
+Return ONLY JSON array with: i, skip, dup, title, text
 """
 
 
 def gemini(prompt, max_attempts=4):
     for attempt in range(1, max_attempts + 1):
         print(f"GEMINI ATTEMPT {attempt}/{max_attempts}", flush=True)
-
         for model in MODELS:
-            endpoint = (
-                "https://generativelanguage.googleapis.com/"
-                "v1beta/models/" + model + ":generateContent"
-            )
+            endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             try:
                 response = requests.post(
                     endpoint,
@@ -252,17 +225,15 @@ def gemini(prompt, max_attempts=4):
                         "contents": [{"parts": [{"text": prompt}]}],
                         "generationConfig": {
                             "responseMimeType": "application/json",
-                            "temperature": 0.25
+                            "temperature": 0.2
                         }
                     },
                     timeout=120
                 )
                 print("GEMINI:", model, response.status_code, flush=True)
-
                 if response.status_code != 200:
-                    print(response.text[:250])
+                    print(response.text[:200])
                     continue
-
                 text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
                 text = re.sub(r"^```(?:json)?\s*", "", text.strip())
                 text = re.sub(r"\s*```$", "", text)
@@ -270,131 +241,89 @@ def gemini(prompt, max_attempts=4):
                 if isinstance(parsed, list):
                     return parsed
             except Exception as e:
-                print("GEMINI ERROR:", model, str(e)[:180], flush=True)
-
+                print("GEMINI ERROR:", model, str(e)[:150], flush=True)
         if attempt < max_attempts:
-            print(f"Waiting 12 seconds before retry {attempt + 1}...", flush=True)
-            time.sleep(12)
-
-    print("GEMINI FAILED AFTER ALL ATTEMPTS", flush=True)
+            time.sleep(10)
     return None
 
 
 # ==================================================
-# 6. IMAGE EXTRACTION (تعادل بین سخت‌گیری و موفقیت)
+# 6. IMAGE (نرم‌تر + لاگ بهتر)
 # ==================================================
 
 def valid_url(url):
-    if not url:
-        return False
-    return urlparse(url).scheme in ("http", "https")
+    return url and urlparse(url).scheme in ("http", "https")
 
 
 def get_page_images(article_url):
     images = []
     try:
-        response = requests.get(
-            article_url,
-            headers=USER_AGENT,
-            timeout=30,
-            allow_redirects=True
-        )
-        response.raise_for_status()
-        page = response.text[:1200000]
+        r = requests.get(article_url, headers=USER_AGENT, timeout=28, allow_redirects=True)
+        r.raise_for_status()
+        page = r.text[:1100000]
 
         patterns = [
-            r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
-            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
-            r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)',
-            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image["\']',
-            r'<meta[^>]+property=["\']og:image:secure_url["\'][^>]+content=["\']([^"\']+)',
-            r'<link[^>]+rel=["\']image_src["\'][^>]+href=["\']([^"\']+)',
+            r'property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
+            r'content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+            r'name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)',
+            r'content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image["\']',
+            r'og:image:secure_url["\'][^>]+content=["\']([^"\']+)',
             r'<img[^>]+(?:src|data-src)=["\']([^"\']+\.(?:jpg|jpeg|png|webp)[^"\']*)["\']',
-            r'srcset=["\']([^"\'\s]+\.(?:jpg|jpeg|png|webp)[^"\']*)',
         ]
-
-        for pattern in patterns:
-            for match in re.findall(pattern, page, re.I):
-                url = html.unescape(match.strip().split(" ")[0])
-                if url:
-                    images.append(urljoin(response.url, url))
+        for p in patterns:
+            for m in re.findall(p, page, re.I):
+                images.append(urljoin(r.url, html.unescape(m.strip().split()[0])))
     except Exception as e:
-        print("ARTICLE IMAGE ERROR:", str(e)[:100])
+        print("Page image error:", str(e)[:80])
     return list(dict.fromkeys(images))
 
 
-def is_bad_image_url(url):
-    lower = url.lower()
-    bad_keywords = [
-        "logo", "icon", "avatar", "favicon", "pixel", "1x1", "blank",
-        "sprite", "placeholder", "default", "no-image", "dummy",
-        "google", "gstatic", "googleusercontent", "lh3.google",
-        "ytimg", "emoji", "badge"
-    ]
-    return any(k in lower for k in bad_keywords) or lower.endswith((".svg", ".gif", ".ico"))
+def is_bad_url(url):
+    u = url.lower()
+    bad = ["logo", "icon", "favicon", "avatar", "pixel", "1x1", "sprite",
+           "google", "gstatic", "googleusercontent", "lh3.google", "ytimg", "emoji"]
+    return any(b in u for b in bad) or u.endswith((".svg", ".gif", ".ico"))
 
 
-def make_jpeg(url, article_url):
+def make_jpeg(url, referer):
     try:
-        headers = {**USER_AGENT, "Referer": article_url}
-        response = requests.get(url, headers=headers, timeout=35)
-        response.raise_for_status()
-
-        content = response.content
-        if len(content) < 8000:
-            return None
-        if len(content) > 15 * 1024 * 1024:
+        r = requests.get(url, headers={**USER_AGENT, "Referer": referer}, timeout=30)
+        r.raise_for_status()
+        if len(r.content) < 6000 or len(r.content) > 14*1024*1024:
             return None
 
-        image = Image.open(BytesIO(content))
-        image = image.convert("RGB")
-
-        width, height = image.size
-        # کمی نرم‌تر از قبل
-        if width < 400 or height < 250:
-            print(f"Image too small: {width}x{height}")
+        img = Image.open(BytesIO(r.content)).convert("RGB")
+        w, h = img.size
+        if w < 350 or h < 220:          # نرم‌تر شد
+            print(f"  → too small {w}x{h}")
             return None
 
-        ratio = width / max(height, 1)
-        if ratio < 0.35 or ratio > 4.0:
-            return None
-
-        image.thumbnail((2200, 2200), Image.Resampling.LANCZOS)
-
-        output = BytesIO()
-        image.save(output, format="JPEG", quality=86, optimize=True)
-        output.seek(0)
-
-        if output.getbuffer().nbytes > 9 * 1024 * 1024:
-            output = BytesIO()
-            image.save(output, format="JPEG", quality=72, optimize=True)
-            output.seek(0)
-
-        return output
+        img.thumbnail((2100, 2100), Image.Resampling.LANCZOS)
+        out = BytesIO()
+        img.save(out, format="JPEG", quality=85, optimize=True)
+        out.seek(0)
+        return out
     except Exception as e:
-        print("IMAGE ERROR:", url[:60], "→", str(e)[:60])
+        print(f"  → download fail: {str(e)[:50]}")
         return None
 
 
 def get_article_photo(article):
-    urls = list(article.get("images", []))
+    urls = list(article.get("images") or [])
     urls += get_page_images(article["link"])
     urls = list(dict.fromkeys(urls))
 
-    print(f"Found {len(urls)} candidate images → {article['title'][:50]}")
+    print(f"Trying {len(urls)} images for: {article['title'][:45]}")
 
     for url in urls:
-        if not valid_url(url):
+        if not valid_url(url) or is_bad_url(url):
             continue
-        if is_bad_image_url(url):
-            continue
-
+        print(f"  testing: {url[:70]}")
         photo = make_jpeg(url, article["link"])
         if photo:
-            print(">>> REAL PHOTO ACCEPTED:", url[:90])
+            print("  >>> PHOTO OK")
             return photo
-
-    print(">>> NO REAL PHOTO FOUND")
+    print("  >>> NO GOOD PHOTO")
     return None
 
 
@@ -404,28 +333,22 @@ def get_article_photo(article):
 
 def build_caption(title, body):
     footer = (
-        "\n\n"
-        "برای ثبت نام وارد شوید\n\n"
+        "\n\nبرای ثبت نام وارد شوید\n\n"
         "🔞 فقط برای افراد ۱۸ سال به بالا و در مناطق مجاز.\n"
         "#1xBet #اخبار"
     )
     header = "📰 " + title.strip()
     body = body.strip()
-
-    max_length = 1020 - len(header) - len(footer) - 4
-    if len(body) > max_length:
-        body = body[:max_length - 1].rsplit(" ", 1)[0] + "…"
-
+    max_len = 1010 - len(header) - len(footer)
+    if len(body) > max_len:
+        body = body[:max_len-1].rsplit(" ", 1)[0] + "…"
     return header + "\n\n" + body + footer
 
 
 def send_post(photo, title, body):
-    keyboard = {
-        "inline_keyboard": [[{"text": PROMO_BUTTON, "url": PROMO_URL}]]
-    }
+    keyboard = {"inline_keyboard": [[{"text": PROMO_BUTTON, "url": PROMO_URL}]]}
     caption = build_caption(title, body)
-
-    response = requests.post(
+    r = requests.post(
         API + "sendPhoto",
         data={
             "chat_id": CHANNEL,
@@ -435,8 +358,8 @@ def send_post(photo, title, body):
         files={"photo": ("news.jpg", photo, "image/jpeg")},
         timeout=120
     )
-    print("TELEGRAM:", response.status_code, response.text[:350], flush=True)
-    return response.ok and response.json().get("ok") is True
+    print("TELEGRAM:", r.status_code, r.text[:300], flush=True)
+    return r.ok and r.json().get("ok") is True
 
 
 # ==================================================
@@ -445,31 +368,26 @@ def send_post(photo, title, body):
 
 def main():
     if not TOKEN or not CHANNEL or not GEMINI_KEY:
-        raise RuntimeError("Missing TELEGRAM_TOKEN, CHANNEL_ID or GEMINI_KEY")
-
-    if not DRY_RUN:
-        if not PROMO_URL.startswith("https://") or "REPLACE-WITH" in PROMO_URL:
-            raise RuntimeError("Set your approved HTTPS PROMO_URL")
+        raise RuntimeError("Missing TELEGRAM_TOKEN / CHANNEL_ID / GEMINI_KEY")
 
     history = load_history()
-
     print("TEHRAN TIME:", datetime.now(IRAN_TIME).strftime("%Y-%m-%d %H:%M"), flush=True)
     print("DRY RUN:", DRY_RUN)
 
     articles = collect_news()
 
-    candidates = []
     old_keys = set(history["keys"])
-    old_titles = {normalize_title(x) for x in history["titles"]}
+    old_titles = {normalize_title(t) for t in history["titles"]}
 
-    for article in articles:
-        if article["link"] in old_keys:
+    candidates = []
+    for a in articles:
+        if a["link"] in old_keys:
             continue
-        if normalize_title(article["title"]) in old_titles:
+        if normalize_title(a["title"]) in old_titles:
             continue
-        candidates.append(article)
+        candidates.append(a)
 
-    candidates = candidates[:30]  # بیشتر
+    candidates = candidates[:35]
     print("NEW CANDIDATES:", len(candidates), flush=True)
 
     if not candidates:
@@ -477,29 +395,19 @@ def main():
         return
 
     input_data = {
-        "published_headlines": history["titles"][-40:],
+        "published_headlines": history["titles"][-30:],
         "items": [
-            {
-                "i": i,
-                "title": item["title"],
-                "summary": item["description"],
-                "published": item["date"]
-            }
-            for i, item in enumerate(candidates)
+            {"i": i, "title": a["title"], "summary": a["description"], "published": a["date"]}
+            for i, a in enumerate(candidates)
         ]
     }
 
     result = gemini(PROMPT + "\n\nNEWS DATA:\n" + json.dumps(input_data, ensure_ascii=False))
-
     if not isinstance(result, list):
-        print("GEMINI FAILED → WILL RETRY NEXT RUN")
+        print("GEMINI FAILED")
         return
 
-    translated = {
-        item.get("i"): item
-        for item in result
-        if isinstance(item, dict) and isinstance(item.get("i"), int)
-    }
+    translated = {item.get("i"): item for item in result if isinstance(item, dict)}
 
     published = False
 
@@ -507,32 +415,28 @@ def main():
         item = translated.get(i)
         if not item:
             continue
-
         if item.get("skip") or item.get("dup"):
-            print("SKIPPED (Gemini):", article["title"][:75])
+            print("SKIPPED:", article["title"][:60])
             history["keys"].append(article["link"])
             continue
 
         title = str(item.get("title", "")).strip()
         body = str(item.get("text", "")).strip()
-
-        if not title or not body or len(title) > 150 or len(body) < 55:
+        if not title or not body or len(body) < 50:
             continue
 
         photo = get_article_photo(article)
-
         if not photo:
-            print("NO REAL PHOTO → REJECT:", title[:65])
+            print("NO PHOTO → skip:", title[:50])
             history["keys"].append(article["link"])
             continue
 
-        print("\n===== PREVIEW =====")
+        print("\n=== PREVIEW ===")
         print(build_caption(title, body))
-        print("IMAGE SIZE:", photo.getbuffer().nbytes)
-        print("===================\n")
+        print("===============\n")
 
         if DRY_RUN:
-            print("DRY RUN: NOT PUBLISHED")
+            print("DRY RUN")
             published = True
             break
 
@@ -540,14 +444,14 @@ def main():
             history["keys"].append(article["link"])
             history["titles"].append(title)
             save_history(history)
-            print(">>> SUCCESS: NEWS + REAL PHOTO PUBLISHED <<<", flush=True)
+            print(">>> SUCCESS: PUBLISHED WITH PHOTO <<<")
             published = True
             break
         else:
-            print("TELEGRAM SEND FAILED")
+            print("Telegram failed")
 
     if not published:
-        print("NO POST WITH REAL PHOTO PUBLISHED IN THIS RUN")
+        print("NO POST PUBLISHED THIS RUN")
 
     if not DRY_RUN:
         save_history(history)
