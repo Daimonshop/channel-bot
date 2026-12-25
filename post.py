@@ -45,21 +45,34 @@ MODELS = [
 ]
 
 # ==================================================
-# 2. NEWS SOURCES
+# 2. NEWS SOURCES (منابع بیشتر)
 # ==================================================
 
 SEARCHES = [
+    # عمومی
     ('"1xBet" when:14d', "en-US", "US", "US:en"),
+    ('"1xBet" (sponsorship OR partnership OR announces OR launch OR deal) when:14d', "en-US", "US", "US:en"),
+    
+    # سایت‌های تخصصی iGaming
     ('site:yogonet.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:igamingbusiness.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:focusgn.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:sbcnews.co.uk "1xBet" when:14d', "en-US", "GB", "GB:en"),
+    ('site:calvinayre.com "1xBet" when:14d', "en-US", "US", "US:en"),
+    ('site:gamblinginsider.com "1xBet" when:14d', "en-US", "US", "US:en"),
+    ('site:igamingtoday.com "1xBet" when:14d', "en-US", "US", "US:en"),
+    ('site:casino.org "1xBet" when:14d', "en-US", "US", "US:en"),
+    
+    # روسی
     ('"1xBet" новости when:14d', "ru", "RU", "RU:ru"),
+    ('"1xBet" (партнерство OR спонсор OR запуск) when:14d', "ru", "RU", "RU:ru"),
+    ('site:championat.com "1xBet" when:14d', "ru", "RU", "RU:ru"),
+    
+    # اسپانیایی / پرتغالی / فرانسوی / عربی
     ('"1xBet" noticias when:14d', "es", "ES", "ES:es"),
+    ('"1xBet" notícias when:14d', "pt-BR", "BR", "BR:pt"),
     ('"1xBet" actualités when:14d', "fr", "FR", "FR:fr"),
     ('"1xBet" أخبار when:14d', "ar", "SA", "SA:ar"),
-    ('"1xBet" notícias when:14d', "pt-BR", "BR", "BR:pt"),
-    ('"1xBet" новости партнерство when:14d', "ru", "RU", "RU:ru"),
 ]
 
 def rss_url(query, hl, gl, ceid):
@@ -183,7 +196,7 @@ def collect_news():
                     "images": extract_rss_images(item)
                 })
         except Exception as e:
-            print("RSS FAILED:", hl, str(e)[:150], flush=True)
+            print("RSS FAILED:", hl, str(e)[:120], flush=True)
 
     unique = {}
     for article in articles:
@@ -207,14 +220,14 @@ Your task is to prepare Persian news articles about 1xBet.
 
 STRICT RULES:
 
-1. Only publish genuine news directly related to 1xBet company (announcements, partnerships, sponsorships, technology, business, regulatory, awards, official products, charity).
-2. REJECT completely: betting tips, predictions, odds, match previews, "прогноз", "tip", "prediction", freebet offers, review sites.
+1. Only publish genuine news directly related to 1xBet company (announcements, partnerships, sponsorships, technology, business, regulatory, awards, charity, official products).
+2. REJECT completely: betting tips, predictions, odds, match previews, "прогноз", "tip", "prediction", freebet offers, pure review sites.
 3. Translate naturally into Persian (Farsi).
 4. Never invent facts, dates, names or numbers.
 5. Write an attractive but factual headline.
 6. Write 3 to 5 informative Persian sentences.
 7. Do not mention the news source or include any URL.
-8. Always write the brand exactly as "1xBet" (never وان‌بت).
+8. Always write the brand exactly as "1xBet".
 9. If the article is not real company news → set skip=true.
 
 Return ONLY a valid JSON array.
@@ -260,15 +273,15 @@ def gemini(prompt, max_attempts=4):
                 print("GEMINI ERROR:", model, str(e)[:180], flush=True)
 
         if attempt < max_attempts:
-            print(f"Waiting 10 seconds before retry {attempt + 1}...", flush=True)
-            time.sleep(10)
+            print(f"Waiting 12 seconds before retry {attempt + 1}...", flush=True)
+            time.sleep(12)
 
     print("GEMINI FAILED AFTER ALL ATTEMPTS", flush=True)
     return None
 
 
 # ==================================================
-# 6. IMAGE EXTRACTION (فیلتر قوی برای رد لوگو و عکس گوگل)
+# 6. IMAGE EXTRACTION (تعادل بین سخت‌گیری و موفقیت)
 # ==================================================
 
 def valid_url(url):
@@ -287,7 +300,7 @@ def get_page_images(article_url):
             allow_redirects=True
         )
         response.raise_for_status()
-        page = response.text[:1000000]
+        page = response.text[:1200000]
 
         patterns = [
             r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
@@ -311,13 +324,12 @@ def get_page_images(article_url):
 
 
 def is_bad_image_url(url):
-    """فیلتر قوی برای رد لوگو، آیکون، گوگل و عکس‌های بی‌ربط"""
     lower = url.lower()
     bad_keywords = [
         "logo", "icon", "avatar", "favicon", "pixel", "1x1", "blank",
         "sprite", "placeholder", "default", "no-image", "dummy",
-        "google", "gstatic", "googleusercontent", "drive", "lh3.google",
-        "ytimg", "twitter.com/i/", "facebook.com", "emoji"
+        "google", "gstatic", "googleusercontent", "lh3.google",
+        "ytimg", "emoji", "badge"
     ]
     return any(k in lower for k in bad_keywords) or lower.endswith((".svg", ".gif", ".ico"))
 
@@ -329,7 +341,7 @@ def make_jpeg(url, article_url):
         response.raise_for_status()
 
         content = response.content
-        if len(content) < 10000:          # خیلی کوچک = لوگو
+        if len(content) < 8000:
             return None
         if len(content) > 15 * 1024 * 1024:
             return None
@@ -337,22 +349,20 @@ def make_jpeg(url, article_url):
         image = Image.open(BytesIO(content))
         image = image.convert("RGB")
 
-        # مهم: ابعاد واقعی عکس را چک کن (لوگوها معمولاً کوچک هستند)
         width, height = image.size
-        if width < 500 or height < 300:
-            print(f"Image too small: {width}x{height} → rejected")
+        # کمی نرم‌تر از قبل
+        if width < 400 or height < 250:
+            print(f"Image too small: {width}x{height}")
             return None
 
-        # نسبت تصویر خیلی عجیب نباشد
-        ratio = width / height
-        if ratio < 0.4 or ratio > 3.5:
-            print(f"Bad aspect ratio: {ratio:.2f} → rejected")
+        ratio = width / max(height, 1)
+        if ratio < 0.35 or ratio > 4.0:
             return None
 
         image.thumbnail((2200, 2200), Image.Resampling.LANCZOS)
 
         output = BytesIO()
-        image.save(output, format="JPEG", quality=87, optimize=True)
+        image.save(output, format="JPEG", quality=86, optimize=True)
         output.seek(0)
 
         if output.getbuffer().nbytes > 9 * 1024 * 1024:
@@ -362,7 +372,7 @@ def make_jpeg(url, article_url):
 
         return output
     except Exception as e:
-        print("IMAGE DOWNLOAD ERROR:", url[:70], "→", str(e)[:70])
+        print("IMAGE ERROR:", url[:60], "→", str(e)[:60])
         return None
 
 
@@ -371,18 +381,17 @@ def get_article_photo(article):
     urls += get_page_images(article["link"])
     urls = list(dict.fromkeys(urls))
 
-    print(f"Found {len(urls)} candidate images → {article['title'][:55]}")
+    print(f"Found {len(urls)} candidate images → {article['title'][:50]}")
 
     for url in urls:
         if not valid_url(url):
             continue
-
         if is_bad_image_url(url):
             continue
 
         photo = make_jpeg(url, article["link"])
         if photo:
-            print(">>> REAL PHOTO ACCEPTED:", url[:100])
+            print(">>> REAL PHOTO ACCEPTED:", url[:90])
             return photo
 
     print(">>> NO REAL PHOTO FOUND")
@@ -460,7 +469,7 @@ def main():
             continue
         candidates.append(article)
 
-    candidates = candidates[:25]
+    candidates = candidates[:30]  # بیشتر
     print("NEW CANDIDATES:", len(candidates), flush=True)
 
     if not candidates:
@@ -500,7 +509,7 @@ def main():
             continue
 
         if item.get("skip") or item.get("dup"):
-            print("SKIPPED (Gemini):", article["title"][:80])
+            print("SKIPPED (Gemini):", article["title"][:75])
             history["keys"].append(article["link"])
             continue
 
@@ -510,11 +519,10 @@ def main():
         if not title or not body or len(title) > 150 or len(body) < 55:
             continue
 
-        # فقط عکس واقعی مربوط به مطلب
         photo = get_article_photo(article)
 
         if not photo:
-            print("NO REAL PHOTO → REJECT:", title[:70])
+            print("NO REAL PHOTO → REJECT:", title[:65])
             history["keys"].append(article["link"])
             continue
 
