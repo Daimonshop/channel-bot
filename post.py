@@ -5,12 +5,11 @@ import html
 import time
 import requests
 import xml.etree.ElementTree as ET
-
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urljoin, urlparse
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 print("START: 1XBET PERSIAN NEWS BOT", flush=True)
 
@@ -33,14 +32,13 @@ USER_AGENT = {
 MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
 
 SEARCHES = [
-    ('"1xBet" (sponsorship OR partnership OR sponsor OR announces OR deal OR launch) when:14d', "en-US", "US", "US:en"),
+    ('"1xBet" (sponsorship OR partnership OR sponsor OR announces OR deal OR launch OR charity) when:14d', "en-US", "US", "US:en"),
     ('"1xBet" when:7d', "en-US", "US", "US:en"),
     ('site:yogonet.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:igamingbusiness.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:focusgn.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:sbcnews.co.uk "1xBet" when:14d', "en-US", "GB", "GB:en"),
     ('site:calvinayre.com "1xBet" when:14d', "en-US", "US", "US:en"),
-    ('site:gamblinginsider.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('"1xBet" новости when:10d', "ru", "RU", "RU:ru"),
     ('"1xBet" (партнерство OR спонсор) when:14d', "ru", "RU", "RU:ru"),
     ('"1xBet" noticias when:14d', "es", "ES", "ES:es"),
@@ -142,16 +140,16 @@ def collect_news():
     return result
 
 PROMPT = """
-You are a professional news editor.
-Only accept REAL 1xBet company news (sponsorship, partnership, announcement, charity, award, product launch).
-REJECT all predictions, tips, odds, promotions, freebets, how-to guides.
-Translate to natural Persian. 3-5 sentences.
-Brand must be written exactly "1xBet".
-Return ONLY JSON array: i, skip, dup, title, text
+You are a professional news editor for 1xBet.
+Only accept REAL company news (sponsorship, partnership, announcement, charity, award, launch).
+REJECT predictions, tips, odds, promotions, freebets, how-to.
+Translate to natural Persian. Write 3-5 sentences.
+Brand must be exactly "1xBet".
+Return ONLY JSON array with: i, skip, dup, title, text
 """
 
 def gemini(prompt, max_attempts=4):
-    for attempt in range(1, max_attempts+1):
+    for attempt in range(1, max_attempts + 1):
         print(f"GEMINI ATTEMPT {attempt}/{max_attempts}", flush=True)
         for model in MODELS:
             try:
@@ -198,39 +196,114 @@ def get_page_images(url):
 
 def is_bad(url):
     u = url.lower()
-    return any(x in u for x in ["logo", "icon", "favicon", "avatar", "pixel", "google", "gstatic", "lh3.google", "ytimg"]) or u.endswith((".svg", ".gif", ".ico"))
+    return any(x in u for x in ["logo", "icon", "favicon", "avatar", "pixel", "google", "gstatic", "lh3.google"]) or u.endswith((".svg", ".gif", ".ico"))
 
-def make_jpeg(url, referer):
+def make_jpeg_from_url(url, referer):
     try:
         r = requests.get(url, headers={**USER_AGENT, "Referer": referer}, timeout=25)
-        if len(r.content) < 4000:
+        if len(r.content) < 5000:
             return None
         img = Image.open(BytesIO(r.content)).convert("RGB")
         w, h = img.size
-        if w < 280 or h < 180:          # خیلی نرم
+        if w < 300 or h < 200:
             return None
         img.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
         out = BytesIO()
-        img.save(out, "JPEG", quality=84, optimize=True)
+        img.save(out, "JPEG", quality=85, optimize=True)
         out.seek(0)
         return out
     except:
         return None
 
-def get_article_photo(article):
+def create_fallback_image(title, body):
+    """اگر عکس واقعی نبود، یک عکس حرفه‌ای با لوگوی آبی 1xBet می‌سازد"""
+    width, height = 1280, 720
+    img = Image.new("RGB", (width, height), color=(15, 23, 42))  # پس‌زمینه تیره
+    draw = ImageDraw.Draw(img)
+
+    # نوار آبی بالا
+    draw.rectangle([0, 0, width, 12], fill=(37, 99, 235))
+
+    # تلاش برای فونت (اگر سیستم فونت نداشته باشد از پیش‌فرض استفاده می‌کند)
+    try:
+        font_large = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 42)
+        font_medium = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 28)
+        font_logo = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 36)
+    except:
+        font_large = ImageFont.load_default()
+        font_medium = ImageFont.load_default()
+        font_logo = ImageFont.load_default()
+
+    # عنوان
+    title = title[:90] + ("..." if len(title) > 90 else "")
+    # ساده کردن برای نمایش
+    y = 80
+    draw.text((60, y), title, fill=(255, 255, 255), font=font_large)
+
+    # متن کوتاه
+    short_body = body[:180] + "..." if len(body) > 180 else body
+    y = 200
+    # تقسیم متن به خطوط
+    words = short_body.split()
+    lines = []
+    current = ""
+    for w in words:
+        if len(current + " " + w) < 55:
+            current += " " + w if current else w
+        else:
+            lines.append(current)
+            current = w
+    if current:
+        lines.append(current)
+
+    for line in lines[:6]:
+        draw.text((60, y), line, fill=(200, 200, 200), font=font_medium)
+        y += 40
+
+    # لوگوی آبی 1xBet گوشه پایین راست
+    logo_text = "1xBet"
+    bbox = draw.textbbox((0, 0), logo_text, font=font_logo)
+    tw = bbox[2] - bbox[0]
+    th = bbox[3] - bbox[1]
+    
+    padding = 18
+    box_x = width - tw - padding * 2 - 40
+    box_y = height - th - padding * 2 - 30
+    
+    # پس‌زمینه آبی لوگو
+    draw.rounded_rectangle(
+        [box_x, box_y, box_x + tw + padding * 2, box_y + th + padding * 2],
+        radius=12,
+        fill=(37, 99, 235)
+    )
+    draw.text((box_x + padding, box_y + padding - 2), logo_text, fill=(255, 255, 255), font=font_logo)
+
+    # نوار آبی پایین
+    draw.rectangle([0, height - 8, width, height], fill=(37, 99, 235))
+
+    out = BytesIO()
+    img.save(out, "JPEG", quality=90, optimize=True)
+    out.seek(0)
+    print(">>> FALLBACK IMAGE CREATED WITH BLUE 1xBet LOGO")
+    return out
+
+def get_article_photo(article, title, body):
+    # اول سعی می‌کنه عکس واقعی پیدا کنه
     urls = (article.get("images") or []) + get_page_images(article["link"])
     urls = list(dict.fromkeys(urls))
-    print(f"Trying {len(urls)} images → {article['title'][:40]}")
+    print(f"Trying {len(urls)} real images → {article['title'][:40]}")
+    
     for url in urls:
         if not url or is_bad(url):
             continue
-        print(f"  → {url[:65]}")
-        photo = make_jpeg(url, article["link"])
+        photo = make_jpeg_from_url(url, article["link"])
         if photo:
-            print("  >>> PHOTO ACCEPTED")
+            print("  >>> REAL PHOTO ACCEPTED")
             return photo
-    print("  >>> NO PHOTO")
-    return None
+
+    # اگر عکس واقعی نبود → عکس ساخته‌شده با لوگوی آبی
+    print("  >>> No real photo → creating branded image")
+    return create_fallback_image(title, body)
 
 def build_caption(title, body):
     footer = "\n\nبرای ثبت نام وارد شوید\n\n🔞 فقط برای افراد ۱۸ سال به بالا و در مناطق مجاز.\n#1xBet #اخبار"
@@ -238,7 +311,7 @@ def build_caption(title, body):
     body = body.strip()
     max_len = 1000 - len(header) - len(footer)
     if len(body) > max_len:
-        body = body[:max_len-1].rsplit(" ", 1)[0] + "…"
+        body = body[:max_len - 1].rsplit(" ", 1)[0] + "…"
     return header + "\n\n" + body + footer
 
 def send_post(photo, title, body):
@@ -275,9 +348,7 @@ def main():
         print("NO NEW NEWS")
         return
 
-    data = {
-        "items": [{"i": i, "title": a["title"], "summary": a["description"]} for i, a in enumerate(candidates)]
-    }
+    data = {"items": [{"i": i, "title": a["title"], "summary": a["description"]} for i, a in enumerate(candidates)]}
     result = gemini(PROMPT + "\n\n" + json.dumps(data, ensure_ascii=False))
     if not result:
         print("GEMINI FAILED")
@@ -297,10 +368,8 @@ def main():
         if len(title) < 10 or len(body) < 50:
             continue
 
-        photo = get_article_photo(article)
-        if not photo:
-            history["keys"].append(article["link"])
-            continue
+        # اینجا دیگه همیشه عکس داریم (واقعی یا ساخته‌شده)
+        photo = get_article_photo(article, title, body)
 
         print("\n=== PREVIEW ===")
         print(build_caption(title, body))
