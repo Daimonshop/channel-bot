@@ -106,24 +106,46 @@ def clean_text(value):
     ).strip()
 
 
-def normalize_title(title):
-    words = re.findall(
-        r"\w+",
-        (title or "").lower()
-    )
+def is_similar(title, old_titles):
 
-    stop = {
-        "1xbet", "1x", "bet",
-        "شرکت", "خبر", "اعلام",
-        "کرد", "شد", "است",
-        "به", "از", "در",
-        "با", "و", "که"
-    }
+    current = normalize_title(title)
 
-    return set(
-        w for w in words
-        if w not in stop and len(w) > 2
-    )
+    if not current:
+        return True
+
+    for old_title in old_titles:
+
+        previous = normalize_title(old_title)
+
+        if not previous:
+            continue
+
+        intersection = len(
+            current.intersection(previous)
+        )
+
+        union = len(
+            current.union(previous)
+        )
+
+        if union == 0:
+            continue
+
+        jaccard = intersection / union
+
+        containment = intersection / min(
+            len(current),
+            len(previous)
+        )
+
+        if jaccard >= 0.55:
+            return True
+
+        if containment >= 0.80:
+            return True
+
+    return False
+
 
 
 def is_similar(title, old_titles):
