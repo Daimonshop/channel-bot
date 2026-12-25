@@ -1291,7 +1291,7 @@ def main():
     )
 
     translated = {
-        item["i"\]: item
+        item["i"]: item
         for item in result
         if isinstance(item, dict)
         and isinstance(item.get("i"), int)
