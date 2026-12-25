@@ -8,8 +8,8 @@ import xml.etree.ElementTree as ET
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote, urljoin, urlparse
-from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
+from urllib.parse import quote, urljoin
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 print("START: 1XBET PERSIAN NEWS BOT", flush=True)
 
@@ -32,7 +32,7 @@ USER_AGENT = {
 MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
 
 SEARCHES = [
-    ('"1xBet" (sponsorship OR partnership OR sponsor OR announces OR deal OR launch OR charity) when:14d', "en-US", "US", "US:en"),
+    ('"1xBet" (sponsorship OR partnership OR sponsor OR announces OR deal OR launch OR charity OR award) when:14d', "en-US", "US", "US:en"),
     ('"1xBet" when:7d', "en-US", "US", "US:en"),
     ('site:yogonet.com "1xBet" when:14d', "en-US", "US", "US:en"),
     ('site:igamingbusiness.com "1xBet" when:14d', "en-US", "US", "US:en"),
@@ -66,12 +66,39 @@ def load_history():
 
 def save_history(data):
     data["keys"] = data["keys"][-3000:]
-    data["titles"] = data["titles"][-300:]
+    data["titles"] = data["titles"][-400:]
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 def normalize_title(value):
-    return re.sub(r"[^\w]", "", (value or "").lower())[:100]
+    # نرمال‌سازی قوی‌تر برای جلوگیری از تکراری
+    t = (value or "").lower()
+    t = re.sub(r"[^\w\s]", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    # حذف کلمات خیلی رایج که باعث شباهت کاذب می‌شوند
+    stop = {"1xbet", "1x", "bet", "شرکت", "خبر", "اعلام", "کرد", "شد", "است", "به", "از", "در", "با", "و", "که"}
+    words = [w for w in t.split() if w not in stop and len(w) > 2]
+    return " ".join(words)[:120]
+
+def is_similar(title, old_titles):
+    """چک شباهت قوی برای جلوگیری از خبر تکراری"""
+    norm = normalize_title(title)
+    if not norm:
+        return True
+    for old in old_titles:
+        old_norm = normalize_title(old)
+        if not old_norm:
+            continue
+        # اگر بیش از ۷۰٪ کلمات مشترک باشند → تکراری
+        set1 = set(norm.split())
+        set2 = set(old_norm.split())
+        if not set1 or not set2:
+            continue
+        intersection = len(set1 & set2)
+        union = len(set1 | set2)
+        if intersection / union > 0.65:
+            return True
+    return False
 
 def clean_text(value):
     value = html.unescape(value or "")
@@ -209,113 +236,108 @@ def make_jpeg_from_url(url, referer):
             return None
         img.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
         out = BytesIO()
-        img.save(out, "JPEG", quality=85, optimize=True)
+        img.save(out, "JPEG", quality=88, optimize=True)
         out.seek(0)
         return out
     except:
         return None
 
 def create_fallback_image(title, body):
-    """عکس حرفه‌ای تمیز با تم آبی تیره + لوگوی آبی 1xBet (بدون متن طولانی خبر)"""
+    """
+    طراحی حرفه‌ای و خوانا:
+    - پس‌زمینه آبی تیره اما روشن‌تر از قبل
+    - عنوان بزرگ و سفید با کنتراست عالی
+    - لوگوی آبی 1xBet خیلی واضح
+    - ظاهر کارت خبری مدرن
+    """
     width, height = 1280, 720
 
-    # پس‌زمینه گرادیان تیره آبی
-    img = Image.new("RGB", (width, height), color=(8, 15, 35))
+    # پس‌زمینه گرادیان آبی تیره اما قابل خواندن
+    img = Image.new("RGB", (width, height), (12, 22, 48))
     draw = ImageDraw.Draw(img)
 
-    # لایه‌های رنگی برای حس عمق و حرفه‌ای بودن
-    for i in range(0, height, 4):
-        alpha = int(25 + (i / height) * 40)
-        color = (12, 25 + alpha // 3, 55 + alpha // 2)
-        draw.line([(0, i), (width, i)], fill=color)
+    # گرادیان نرم از بالا به پایین
+    for y in range(height):
+        r = int(12 + (y / height) * 8)
+        g = int(22 + (y / height) * 12)
+        b = int(48 + (y / height) * 25)
+        draw.line([(0, y), (width, y)], fill=(r, g, b))
 
     # نوار آبی روشن بالا
-    draw.rectangle([0, 0, width, 10], fill=(37, 99, 235))
+    draw.rectangle([0, 0, width, 14], fill=(37, 99, 235))
 
-    # دایره‌های تزئینی نرم در پس‌زمینه (حس ورزش/اسپانسر)
-    for cx, cy, r, col in [
-        (1100, 180, 220, (20, 40, 90)),
-        (150, 550, 180, (15, 30, 70)),
-        (980, 620, 140, (25, 50, 100)),
-    ]:
-        overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        od = ImageDraw.Draw(overlay)
-        od.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(*col, 90))
-        img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
-        draw = ImageDraw.Draw(img)
+    # دایره‌های نرم تزئینی (حس مدرن)
+    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.ellipse([950, -80, 1450, 420], fill=(30, 70, 160, 70))
+    od.ellipse([-120, 400, 380, 900], fill=(20, 50, 120, 60))
+    img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
+    draw = ImageDraw.Draw(img)
 
-    # فونت‌ها
+    # فونت
     try:
-        font_title = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
-        font_logo = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 42)
-        font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
+        font_title = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
+        font_logo = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 40)
+        font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 20)
     except:
         font_title = ImageFont.load_default()
         font_logo = ImageFont.load_default()
         font_small = ImageFont.load_default()
 
-    # عنوان خبر (کوتاه و تمیز)
+    # عنوان (کوتاه و خوانا)
     title = title.strip()
-    if len(title) > 70:
-        title = title[:67] + "..."
+    if len(title) > 58:
+        title = title[:55] + "..."
 
-    # مرکز عنوان
+    # محاسبه موقعیت مرکز
     bbox = draw.textbbox((0, 0), title, font=font_title)
     tw = bbox[2] - bbox[0]
+    th = bbox[3] - bbox[1]
     x = (width - tw) // 2
-    y = 260
+    y = (height - th) // 2 - 40
 
-    # سایه نرم برای عنوان
-    draw.text((x + 2, y + 2), title, fill=(0, 0, 0), font=font_title)
+    # سایه قوی برای خوانایی
+    for dx, dy in [(3, 3), (2, 2), (1, 1)]:
+        draw.text((x + dx, y + dy), title, fill=(0, 0, 0), font=font_title)
     draw.text((x, y), title, fill=(255, 255, 255), font=font_title)
 
-    # خط جداکننده ظریف زیر عنوان
-    line_y = y + 70
-    draw.rectangle([width // 2 - 180, line_y, width // 2 + 180, line_y + 3], fill=(37, 99, 235))
+    # خط آبی زیر عنوان
+    line_y = y + th + 28
+    draw.rectangle([width//2 - 160, line_y, width//2 + 160, line_y + 4], fill=(37, 99, 235))
 
-    # لوگوی آبی 1xBet (پایین راست)
-    logo_text = "1xBet"
-    bbox = draw.textbbox((0, 0), logo_text, font=font_logo)
-    tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
+    # لوگوی 1xBet (پایین راست - خیلی واضح)
+    logo = "1xBet"
+    bbox = draw.textbbox((0, 0), logo, font=font_logo)
+    lw = bbox[2] - bbox[0]
+    lh = bbox[3] - bbox[1]
+    pad_x, pad_y = 26, 14
+    box_w = lw + pad_x * 2
+    box_h = lh + pad_y * 2
+    bx = width - box_w - 48
+    by = height - box_h - 42
 
-    padding_x, padding_y = 28, 16
-    box_w = tw + padding_x * 2
-    box_h = th + padding_y * 2
-    box_x = width - box_w - 50
-    box_y = height - box_h - 45
-
-    # سایه نرم لوگو
-    draw.rounded_rectangle(
-        [box_x + 4, box_y + 4, box_x + box_w + 4, box_y + box_h + 4],
-        radius=14,
-        fill=(0, 0, 0, 80)
-    )
+    # سایه لوگو
+    draw.rounded_rectangle([bx+3, by+3, bx+box_w+3, by+box_h+3], radius=16, fill=(0, 0, 0))
     # خود لوگو
-    draw.rounded_rectangle(
-        [box_x, box_y, box_x + box_w, box_y + box_h],
-        radius=14,
-        fill=(37, 99, 235)
-    )
-    draw.text((box_x + padding_x, box_y + padding_y - 3), logo_text, fill=(255, 255, 255), font=font_logo)
+    draw.rounded_rectangle([bx, by, bx+box_w, by+box_h], radius=16, fill=(37, 99, 235))
+    draw.text((bx + pad_x, by + pad_y - 2), logo, fill=(255, 255, 255), font=font_logo)
 
     # نوار آبی پایین
-    draw.rectangle([0, height - 8, width, height], fill=(37, 99, 235))
+    draw.rectangle([0, height - 10, width, height], fill=(37, 99, 235))
 
-    # متن کوچک پایین چپ
-    draw.text((40, height - 42), "Official News", fill=(160, 180, 220), font=font_small)
+    # متن کوچک
+    draw.text((40, height - 38), "1xBet Official News", fill=(180, 200, 240), font=font_small)
 
     out = BytesIO()
-    img.save(out, "JPEG", quality=92, optimize=True)
+    img.save(out, "JPEG", quality=93, optimize=True)
     out.seek(0)
-    print(">>> FALLBACK IMAGE CREATED (clean branded design + blue 1xBet logo)")
+    print(">>> FALLBACK IMAGE CREATED (clean + high contrast + clear logo)")
     return out
 
 def get_article_photo(article, title, body):
-    # اول سعی می‌کنه عکس واقعی پیدا کنه
     urls = (article.get("images") or []) + get_page_images(article["link"])
     urls = list(dict.fromkeys(urls))
-    print(f"Trying {len(urls)} real images → {article['title'][:40]}")
+    print(f"Trying {len(urls)} real images → {article['title'][:45]}")
     
     for url in urls:
         if not url or is_bad(url):
@@ -325,7 +347,6 @@ def get_article_photo(article, title, body):
             print("  >>> REAL PHOTO ACCEPTED")
             return photo
 
-    # اگر عکس واقعی نبود → عکس ساخته‌شده تمیز و حرفه‌ای با لوگوی آبی
     print("  >>> No real photo → creating clean branded image")
     return create_fallback_image(title, body)
 
@@ -362,10 +383,18 @@ def main():
 
     articles = collect_news()
     old_keys = set(history["keys"])
-    old_titles = {normalize_title(t) for t in history["titles"]}
+    old_titles = history["titles"]
 
-    candidates = [a for a in articles if a["link"] not in old_keys and normalize_title(a["title"]) not in old_titles]
-    candidates = candidates[:40]
+    candidates = []
+    for a in articles:
+        if a["link"] in old_keys:
+            continue
+        if is_similar(a["title"], old_titles):
+            print("SKIPPED DUPLICATE (similar title):", a["title"][:60])
+            continue
+        candidates.append(a)
+
+    candidates = candidates[:30]
     print("NEW CANDIDATES:", len(candidates), flush=True)
 
     if not candidates:
@@ -390,6 +419,12 @@ def main():
         title = str(item.get("title", "")).strip()
         body = str(item.get("text", "")).strip()
         if len(title) < 10 or len(body) < 50:
+            continue
+
+        # دوباره چک تکراری بعد از ترجمه
+        if is_similar(title, history["titles"]):
+            print("SKIPPED AFTER TRANSLATE (similar):", title)
+            history["keys"].append(article["link"])
             continue
 
         photo = get_article_photo(article, title, body)
