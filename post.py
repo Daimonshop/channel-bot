@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 print("START: 1XBET PERSIAN NEWS BOT", flush=True)
 
-PROMO_URL = "https://refpa-78460.com/L?tag=d_982795m_1599c_&site=982795&ad=1599"
+PROMO_URL = "https://refpa-78460.com/L?tag=d_982795m_1237c_&site=982795&ad=1237"
 PROMO_BUTTON = "🔗 ورود به وب‌سایت 1xBet"
 
 TOKEN = os.getenv("TELEGRAM_TOKEN", "")
