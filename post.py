@@ -1,396 +1,774 @@
-import os, re, json, html, time, random, requests
+
+import os
+import re
+import json
+import html
+import time
+import hashlib
+import requests
+import xml.etree.ElementTree as ET
+
+from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote
+from urllib.parse import quote, urljoin, urlparse
+from PIL import Image
 
-print("start")
-H = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"}
-TOKEN = os.environ["TELEGRAM_TOKEN"]
-CHAT = os.environ["CHANNEL_ID"]
-GKEY = os.environ["GEMINI_KEY"]
-DRY = os.environ.get("DRY_RUN") == "true"
-for n_, v_ in (("TELEGRAM_TOKEN", TOKEN), ("CHANNEL_ID", CHAT), ("GEMINI_KEY", GKEY)):
-    if not v_:
-        print("MISSING SECRET:", n_)
-API = "https://api.telegram.org/bot" + TOKEN + "/"
-MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
-HIST = "news_sent.json"
-IR = timezone(timedelta(hours=3, minutes=30))
-BBC = "https://feeds.bbci.co.uk/sport/"
-SKY = "https://www.skysports.com/rss/"
-GN = "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q="
-ESPN = "https://site.api.espn.com/apis/site/v2/sports/"
-BLOCK = ("facebook", "instagram", "twitter", "reddit", "youtube", "tiktok", "x.com")
-RSS = [
-    ("iran", "Google News", GN + quote("Iran national football team when:3d")),
-    ("iran", "Google News", GN + quote("Team Melli football when:3d")),
-    ("iran", "Google News", GN + quote("Iran volleyball OR Iran wrestling OR Iran basketball when:4d")),
-    ("iran", "Google News", GN + quote("Persepolis OR Esteghlal OR Sepahan football when:4d")),
-    ("iran", "Google News", GN + quote("Iranian athlete OR Iran taekwondo OR Iran weightlifting when:4d")),
-    ("football", "BBC Sport", BBC + "football/rss.xml"),
-    ("football", "Sky Sports", SKY + "11095"),
-    ("tennis", "BBC Sport", BBC + "tennis/rss.xml"),
-    ("tennis", "Sky Sports", SKY + "12110"),
-    ("tennis", "Google News", GN + "ATP+OR+WTA+tennis+when:1d"),
-    ("basketball", "BBC Sport", BBC + "basketball/rss.xml"),
-    ("basketball", "Google News", GN + "NBA+when:1d"),
-    ("volleyball", "Google News", GN + quote('FIVB OR "Volleyball Nations League" OR "volleyball world championship" when:4d')),
-    ("other", "BBC Sport", BBC + "rss.xml"),
-    ("other", "Sky Sports", SKY + "12040"),
+# ==================================================
+# 1. SETTINGS
+# ==================================================
+
+print("START: 1XBET PERSIAN NEWS BOT", flush=True)
+
+# تنها خطی که برای عوض کردن لینک تبلیغاتی تغییر می‌دهی:
+PROMO_URL = "https://REPLACE-WITH-YOUR-APPROVED-LINK"
+
+PROMO_BUTTON = "🔗 ورود به وب‌سایت 1xBet"
+
+TOKEN = os.getenv("TELEGRAM_TOKEN", "")
+CHANNEL = os.getenv("CHANNEL_ID", "")
+GEMINI_KEY = os.getenv("GEMINI_KEY", "")
+
+DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
+
+API = f"https://api.telegram.org/bot{TOKEN}/"
+
+HISTORY_FILE = "news_sent.json"
+
+IRAN_TIME = timezone(timedelta(hours=3, minutes=30))
+
+USER_AGENT = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 Chrome/131 Safari/537.36"
+    )
+}
+
+MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-flash-latest",
 ]
-ESPN_NEWS = [("football", "soccer/eng.1"), ("football", "soccer/esp.1"), ("football", "soccer/uefa.champions"), ("basketball", "basketball/nba")]
-LEAGUES = [("soccer/eng.1", "لیگ برتر انگلیس"), ("soccer/esp.1", "لالیگا اسپانیا"), ("soccer/ita.1", "سری‌آ ایتالیا"), ("soccer/ger.1", "بوندسلیگا آلمان"), ("soccer/fra.1", "لوشامپیونه فرانسه"), ("soccer/uefa.champions", "لیگ قهرمانان اروپا"), ("soccer/uefa.europa", "لیگ اروپا"), ("basketball/nba", "NBA")]
-EMO = {"football": "⚽", "tennis": "🎾", "basketball": "🏀", "volleyball": "🏐", "other": "🏅"}
-TAG = {"football": "#فوتبال", "tennis": "#تنیس", "basketball": "#بسکتبال", "volleyball": "#والیبال", "other": "#ورزش"}
-WEIGHT = {"iran": 3, "football": 3, "tennis": 1.2, "basketball": 1.2, "volleyball": 1, "other": 1}
-PROMPT = ("You are a Persian sports journalist. Below is a JSON object with two lists: published (Persian headlines already posted on the channel) and items (new English or Persian sports news items). For each item write an ORIGINAL news post in fluent Persian (Farsi): do not copy sentences, rephrase everything in your own words. Use ONLY facts present in the item; if only a headline is given, write two faithful sentences and invent nothing. Write player, team and league names in their common Persian spellings. Keep numbers, dates and scores exact. Keep the text under 600 characters. For items in group iran, set skip to true if the item is about politics, war, sanctions or anything other than sport. Return ONLY a JSON array with one object per item: i (the number), skip (true if it is not real sports news, for example a quiz, advert, podcast, betting tip, politics or live blog placeholder), dup (true if the item reports the same event or story as any headline in published, or as an earlier item in items), sport (one of football, tennis, basketball, volleyball, other), iran (true ONLY if the news is genuinely about an Iranian team, an Iranian athlete, the Iranian national team or the Iranian league; false if Iran is just mentioned or the news is about other countries), title (short Persian headline, at most 12 words), text (3 or 4 Persian sentences).\n\n")
+
+# ==================================================
+# 2. INTERNATIONAL NEWS SOURCES
+# ==================================================
+
+SEARCHES = [
+    (
+        '"1xBet" when:14d',
+        "en-US", "US", "US:en"
+    ),
+    (
+        'site:yogonet.com "1xBet" when:14d',
+        "en-US", "US", "US:en"
+    ),
+    (
+        'site:igamingbusiness.com "1xBet" when:14d',
+        "en-US", "US", "US:en"
+    ),
+    (
+        'site:focusgn.com "1xBet" when:14d',
+        "en-US", "US", "US:en"
+    ),
+    (
+        'site:sbcnews.co.uk "1xBet" when:14d',
+        "en-US", "GB", "GB:en"
+    ),
+    (
+        '"1xBet" новости when:14d',
+        "ru", "RU", "RU:ru"
+    ),
+    (
+        '"1xBet" noticias when:14d',
+        "es", "ES", "ES:es"
+    ),
+    (
+        '"1xBet" actualités when:14d',
+        "fr", "FR", "FR:fr"
+    ),
+    (
+        '"1xBet" أخبار when:14d',
+        "ar", "SA", "SA:ar"
+    ),
+    (
+        '"1xBet" notícias when:14d',
+        "pt-BR", "BR", "BR:pt"
+    ),
+    (
+        '"1xBet" новости партнерство when:14d',
+        "ru", "RU", "RU:ru"
+    ),
+]
+
+def rss_url(query, hl, gl, ceid):
+    return (
+        "https://news.google.com/rss/search?q="
+        + quote(query)
+        + "&hl=" + hl
+        + "&gl=" + gl
+        + "&ceid=" + ceid
+    )
+
+# ==================================================
+# 3. HISTORY
+# ==================================================
+
+def load_history():
+    data = {
+        "keys": [],
+        "titles": []
+    }
+
+    if not os.path.exists(HISTORY_FILE):
+        return data
+
+    try:
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            old = json.load(f)
+
+        if isinstance(old, list):
+            data["keys"] = old
+
+        elif isinstance(old, dict):
+            data["keys"] = old.get("keys", [])
+            data["titles"] = old.get("titles", [])
+
+    except Exception as e:
+        print("History error:", str(e)[:150])
+
+    return data
 
 
-def load():
-    st = {"keys": [], "titles": [], "fx": []}
-    if os.path.exists(HIST):
+def save_history(data):
+    data["keys"] = data["keys"][-3000:]
+    data["titles"] = data["titles"][-300:]
+
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def normalize_title(value):
+    value = (value or "").lower()
+    value = re.sub(r"[^\w]", "", value)
+    return value[:100]
+
+
+# ==================================================
+# 4. RSS COLLECTION
+# ==================================================
+
+def clean_text(value):
+    value = html.unescape(value or "")
+    value = re.sub(r"<[^>]+>", " ", value)
+    value = re.sub(r"\s+", " ", value)
+    return value.strip()
+
+
+def xml_value(item, name):
+    for child in item:
+        if child.tag.split("}")[-1] == name:
+            return child.text or ""
+    return ""
+
+
+def extract_rss_images(item):
+    images = []
+
+    for element in item.iter():
+        name = element.tag.split("}")[-1].lower()
+
+        if name in ("thumbnail", "content", "enclosure"):
+            url = element.attrib.get("url", "")
+            if url:
+                images.append(url)
+
+    description = xml_value(item, "description")
+
+    for match in re.findall(
+        r'<img[^>]+src=["\']([^"\']+)',
+        description,
+        re.I
+    ):
+        images.append(html.unescape(match))
+
+    return list(dict.fromkeys(images))
+
+
+def collect_news():
+    articles = []
+    now = datetime.now(timezone.utc)
+
+    for query, hl, gl, ceid in SEARCHES:
+        url = rss_url(query, hl, gl, ceid)
+
         try:
-            d = json.load(open(HIST))
-            if isinstance(d, list):
-                st["keys"] = d
-            elif isinstance(d, dict):
-                st.update(d)
+            response = requests.get(
+                url,
+                headers=USER_AGENT,
+                timeout=30
+            )
+            response.raise_for_status()
+
+            root = ET.fromstring(response.content)
+
+            entries = root.findall(".//item")
+
+            print(
+                "RSS:", hl,
+                "articles:", len(entries),
+                flush=True
+            )
+
+            for item in entries:
+                title = clean_text(xml_value(item, "title"))
+                description = clean_text(
+                    xml_value(item, "description")
+                )
+
+                link = xml_value(item, "link").strip()
+
+                if not title or not link:
+                    continue
+
+                # Only 1xBet-related articles
+                combined = title + " " + description + " " + link
+
+                if not re.search(
+                    r"1\s*x\s*bet|1xbet",
+                    combined,
+                    re.I
+                ):
+                    continue
+
+                date_raw = xml_value(item, "pubDate")
+
+                try:
+                    published = parsedate_to_datetime(date_raw)
+                    if published.tzinfo is None:
+                        published = published.replace(
+                            tzinfo=timezone.utc
+                        )
+                    published = published.astimezone(timezone.utc)
+
+                    if (now - published).total_seconds() > 14 * 86400:
+                        continue
+
+                except Exception:
+                    published = now
+
+                articles.append({
+                    "title": title,
+                    "description": description[:1800],
+                    "link": link,
+                    "date": published.isoformat(),
+                    "images": extract_rss_images(item)
+                })
+
         except Exception as e:
-            print("history read fail", str(e)[:60])
-    return st
+            print(
+                "RSS FAILED:",
+                hl,
+                str(e)[:150],
+                flush=True
+            )
+
+    unique = {}
+    for article in articles:
+        key = article["link"]
+
+        if key not in unique:
+            unique[key] = article
+
+    result = list(unique.values())
+
+    result.sort(
+        key=lambda x: x["date"],
+        reverse=True
+    )
+
+    print("TOTAL UNIQUE NEWS:", len(result), flush=True)
+
+    return result
 
 
-def save(st):
-    st["keys"] = st["keys"][-3000:]
-    st["titles"] = st["titles"][-80:]
-    st["fx"] = st["fx"][-400:]
-    json.dump(st, open(HIST, "w"), ensure_ascii=False)
+# ==================================================
+# 5. GEMINI TRANSLATION
+# ==================================================
+
+PROMPT = """
+You are a professional international news editor.
+
+Your task is to prepare Persian news articles about 1xBet.
+
+Input contains international news in different languages.
+
+STRICT RULES:
+
+1. Only publish genuine news directly related to 1xBet.
+2. Reject unrelated news, advertisements and rumors.
+3. Translate naturally into Persian (Farsi).
+4. Never invent facts, dates, names or numbers.
+5. Never present unverified claims as confirmed.
+6. Cover company announcements, sponsorships,
+   partnerships, technology, business developments,
+   official products and regulatory developments.
+7. Do not write betting predictions.
+8. Do not promise profits or guaranteed winnings.
+9. Write an attractive but factual headline.
+10. Write 3 to 5 informative Persian sentences.
+11. Do not mention the news source.
+12. Do not include source URLs.
+13. Avoid repetitive headlines.
+14. Keep the text concise and professional.
+15. Reject articles that do not provide enough
+    information to write a factual news story.
+
+Return ONLY a valid JSON array.
+
+Each object must contain:
+i, skip, dup, title, text.
+
+skip = true when the news is unsuitable.
+dup = true when the story is repeated.
+title = Persian headline.
+text = Persian news article.
+
+"""
 
 
 def gemini(prompt):
-    dead = set()
-    for rnd in range(3):
-        for md in MODELS:
-            if md in dead:
+    for model in MODELS:
+
+        endpoint = (
+            "https://generativelanguage.googleapis.com/"
+            "v1beta/models/"
+            + model
+            + ":generateContent"
+        )
+
+        try:
+            response = requests.post(
+                endpoint,
+                headers={
+                    "x-goog-api-key": GEMINI_KEY
+                },
+                json={
+                    "contents": [{
+                        "parts": [{
+                            "text": prompt
+                        }]
+                    }],
+                    "generationConfig": {
+                        "responseMimeType": "application/json",
+                        "temperature": 0.3
+                    }
+                },
+                timeout=100
+            )
+
+            print(
+                "GEMINI:",
+                model,
+                response.status_code,
+                flush=True
+            )
+
+            if response.status_code != 200:
+                print(response.text[:250])
                 continue
-            url = "https://generativelanguage.googleapis.com/v1beta/models/" + md + ":generateContent"
-            try:
-                r = requests.post(url, headers={"x-goog-api-key": GKEY}, json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"responseMimeType": "application/json"}}, timeout=90)
-                print("gemini", md, r.status_code)
-                if r.status_code == 200:
-                    return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-                print(r.text[:200])
-                if r.status_code == 404:
-                    dead.add(md)
-                elif r.status_code in (400, 401, 403):
-                    return None
-            except Exception as e:
-                print("gemini error", md, str(e)[:100])
-        time.sleep(15 * (rnd + 1))
+
+            result = response.json()
+
+            text = (
+                result["candidates"][0]
+                ["content"]["parts"][0]["text"]
+            )
+
+            text = re.sub(
+                r"^```(?:json)?\s*",
+                "",
+                text.strip()
+            )
+
+            text = re.sub(r"\s*```$", "", text)
+
+            return json.loads(text)
+
+        except Exception as e:
+            print(
+                "GEMINI ERROR:",
+                model,
+                str(e)[:180],
+                flush=True
+            )
+
     return None
 
 
-def tg(text):
-    r = requests.post(API + "sendMessage", data={"chat_id": CHAT, "text": text[:4000], "disable_web_page_preview": "true"}, timeout=60)
-    print("telegram:", r.status_code, r.text[:100])
-    return r.ok
+# ==================================================
+# 6. ARTICLE IMAGE EXTRACTION
+# ==================================================
+
+def valid_url(url):
+    if not url:
+        return False
+
+    return urlparse(url).scheme in ("http", "https")
 
 
-def send_post(cap, imgs):
-    for u in imgs[:3]:
-        r = requests.post(API + "sendPhoto", data={"chat_id": CHAT, "photo": u, "caption": cap}, timeout=60)
-        print("photo url:", r.status_code, r.text[:90])
-        if r.ok:
-            return True
-        try:
-            b = requests.get(u, headers=H, timeout=30).content
-            if 8000 < len(b) < 9000000:
-                r = requests.post(API + "sendPhoto", data={"chat_id": CHAT, "caption": cap}, files={"photo": ("p.jpg", b)}, timeout=90)
-                print("photo file:", r.status_code, r.text[:90])
-                if r.ok:
-                    return True
-        except Exception as e:
-            print("photo fail", str(e)[:60])
-    return False
+def get_page_images(article_url):
+    images = []
 
-
-def tag(b, n):
-    m = re.search("<" + n + r"[^>]*>(.*?)</" + n + ">", b, re.S)
-    return re.sub(r"<!\[CDATA\[|\]\]>", "", m.group(1)).strip() if m else ""
-
-
-def strip(s):
-    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s or ""))).strip()
-
-
-def good_img(u):
-    return u.startswith("http") and not re.search(r"logo|default|placeholder|\.svg|\.gif|1x1|pixel", u, re.I)
-
-
-def rss_img(b):
-    out = re.findall(r'<media:thumbnail[^>]*url="([^"]+)"', b) + re.findall(r'<media:content[^>]*url="([^"]+)"', b)
-    for e in re.findall(r"<enclosure[^>]+>", b):
-        m = re.search(r'url="([^"]+)"', e)
-        if "image" in e and m:
-            out.append(m.group(1))
-    out += re.findall(r'<img[^>]+src="([^"]+)"', html.unescape(b))
-    res = []
-    for u in out:
-        u = html.unescape(u)
-        if not good_img(u):
-            continue
-        if "ichef.bbci.co.uk" in u:
-            res.append(re.sub(r"/(?:240|144|320|480)/", "/976/", u, count=1))
-        res.append(u)
-    return list(dict.fromkeys(res))
-
-
-def page_image(u):
     try:
-        t = requests.get(u, headers=H, timeout=20).text[:300000]
+        response = requests.get(
+            article_url,
+            headers=USER_AGENT,
+            timeout=25,
+            allow_redirects=True
+        )
+
+        response.raise_for_status()
+
+        page = response.text[:800000]
+
+        patterns = [
+            r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
+            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+            r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)',
+            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image["\']'
+        ]
+
+        for pattern in patterns:
+            for match in re.findall(pattern, page, re.I):
+                images.append(
+                    urljoin(response.url, html.unescape(match))
+                )
+
     except Exception as e:
-        print("page fail", str(e)[:50])
-        return []
-    for pat in (r'<meta[^>]+(?:property|name)=["\'](?:og:image|twitter:image)["\'][^>]*content=["\']([^"\']+)', r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:image|twitter:image)["\']'):
-        m = re.search(pat, t, re.I)
-        if m and good_img(html.unescape(m.group(1))):
-            return [html.unescape(m.group(1))]
-    return []
+        print("ARTICLE IMAGE ERROR:", str(e)[:100])
+
+    return images
 
 
-def gn_image(link):
+def make_jpeg(url, article_url):
     try:
-        m = re.search(r"/articles/([^?/]+)", link)
-        if not m:
-            return []
-        gid = m.group(1)
-        t = requests.get("https://news.google.com/rss/articles/" + gid, headers=H, timeout=20).text
-        sg = re.search(r'data-n-a-sg="([^"]+)"', t)
-        ts = re.search(r'data-n-a-ts="([^"]+)"', t)
-        if not (sg and ts):
-            print("gn decode: no params")
-            return []
-        inner = '["garturlreq",[["X","X",["X","X"],null,null,1,1,"US:en",null,1,null,null,null,null,null,0,1],"X","X",1,[1,1,1],1,1,null,0,0,null,0],"' + gid + '",' + ts.group(1) + ',"' + sg.group(1) + '"]'
-        body = "f.req=" + quote(json.dumps([[["Fbv4je", inner]]]))
-        r = requests.post("https://news.google.com/_/DotsSplashUi/data/batchexecute", headers=dict(H, **{"Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"}), data=body, timeout=20)
-        real = json.loads(json.loads(r.text.split("\n\n")[1])[0][2])[1]
-        print("gn real url:", real[:80])
-        if any(b in real.lower() for b in ("facebook.com", "instagram.com", "twitter.com", "x.com", "reddit.com", "youtube.com", "tiktok.com")):
-            return []
-        return page_image(real)
+        response = requests.get(
+            url,
+            headers={
+                **USER_AGENT,
+                "Referer": article_url
+            },
+            timeout=30
+        )
+
+        response.raise_for_status()
+
+        if len(response.content) < 5000:
+            return None
+
+        if len(response.content) > 15 * 1024 * 1024:
+            return None
+
+        image = Image.open(
+            BytesIO(response.content)
+        )
+
+        image = image.convert("RGB")
+
+        image.thumbnail((2200, 2200))
+
+        output = BytesIO()
+
+        image.save(
+            output,
+            format="JPEG",
+            quality=86,
+            optimize=True
+        )
+
+        output.seek(0)
+
+        if output.getbuffer().nbytes > 9 * 1024 * 1024:
+            output = BytesIO()
+            image.save(
+                output,
+                format="JPEG",
+                quality=72,
+                optimize=True
+            )
+            output.seek(0)
+
+        return output
+
     except Exception as e:
-        print("gn image fail", str(e)[:60])
-        return []
+        print("IMAGE DOWNLOAD ERROR:", str(e)[:120])
+        return None
 
 
-def rss_items(sport, src, url):
-    text = requests.get(url, headers=H, timeout=30).text
-    out = []
-    for b in re.findall(r"<item[ >].*?</item>", text, re.S):
-        title = strip(tag(b, "title"))
-        desc = strip(tag(b, "description"))
-        s = src
-        gn = src == "Google News"
-        if gn:
-            t, _, p = title.rpartition(" - ")
-            if t:
-                title, s = t, p
-            desc = ""
-            if any(k in s.lower() for k in BLOCK):
-                continue
-        try:
-            ts = parsedate_to_datetime(tag(b, "pubDate")).timestamp()
-        except Exception:
-            ts = 0
-        out.append(dict(sport=sport, src=s, title=title, desc=desc, key=tag(b, "link") or title, ts=ts, gn=gn, imgs=[] if gn else rss_img(b)))
-    return out
+def get_article_photo(article):
+    urls = list(article.get("images", []))
 
+    urls += get_page_images(article["link"])
 
-def espn_items(sport, path):
-    j = requests.get(ESPN + path + "/news", headers=H, timeout=30).json()
-    out = []
-    for a in j.get("articles", []):
-        try:
-            ts = datetime.fromisoformat(a["published"].replace("Z", "+00:00")).timestamp()
-        except Exception:
-            ts = 0
-        link = ((a.get("links") or {}).get("web") or {}).get("href")
-        imgs = [i["url"] for i in (a.get("images") or []) if i.get("url") and good_img(i["url"])]
-        out.append(dict(sport=sport, src="ESPN", title=strip(a.get("headline")), desc=strip(a.get("description")), key=link or a.get("headline", ""), ts=ts, gn=False, imgs=imgs[:2]))
-    return out
+    urls = list(dict.fromkeys(urls))
 
-
-def collect():
-    items = []
-    for s, src, u in RSS:
-        try:
-            got = rss_items(s, src, u)
-            print("rss", src, s, len(got), "with image:", sum(1 for x in got if x["imgs"]))
-            items += got
-        except Exception as e:
-            print("rss fail", src, s, str(e)[:60])
-    for s, p in ESPN_NEWS:
-        try:
-            got = espn_items(s, p)
-            print("espn", p, len(got), "with image:", sum(1 for x in got if x["imgs"]))
-            items += got
-        except Exception as e:
-            print("espn fail", p, str(e)[:60])
-    return items
-
-
-def candidates(items, keys):
-    now = time.time()
-    seen = set()
-    fresh = []
-    for x in items:
-        t = re.sub(r"\W+", "", x["title"].lower())[:50]
-        if not t or x["key"] in keys or t in seen or (x["ts"] and now - x["ts"] > 72 * 3600):
+    for url in urls:
+        if not valid_url(url):
             continue
-        seen.add(t)
-        fresh.append(x)
-    fresh.sort(key=lambda x: -x["ts"])
-    pool = dict(WEIGHT)
-    order = []
-    while pool:
-        s = random.choices(list(pool), weights=list(pool.values()))[0]
-        order.append(s)
-        del pool[s]
-    out = []
-    for s in order:
-        lst = sorted([x for x in fresh if x["sport"] == s], key=lambda x: (0 if x["imgs"] else 1, -x["ts"]))
-        out += lst[:2]
-    return out[:12]
+
+        if re.search(
+            r"logo|icon|avatar|pixel|placeholder|\\.svg|\\.gif",
+            url,
+            re.I
+        ):
+            continue
+
+        photo = make_jpeg(
+            url,
+            article["link"]
+        )
+
+        if photo:
+            print("IMAGE READY:", url[:100])
+            return photo
+
+    return None
 
 
-def build(title, text, s, iran, src):
-    head = ("🇮🇷" if iran else "") + EMO[s] + " " + title
-    tags = TAG[s] + (" #ورزش_ایران" if iran else "") + " #ورزشی"
-    tail = "\n\n(منبع: " + src + ")\n" + tags + "\n" + CHAT
-    room = 1024 - len(head) - len(tail) - 2
-    sents = re.split(r"(?<=[.!؟?])\s+", text.strip())
-    body = " ".join(sents)
-    while len(body) > room and len(sents) > 1:
-        sents.pop()
-        body = " ".join(sents)
-    if len(body) > room:
-        body = body[:room - 1] + "…"
-    return head + "\n\n" + body + tail
+# ==================================================
+# 7. TELEGRAM PUBLISHING
+# ==================================================
+
+def build_caption(title, body):
+    footer = (
+        "\n\n"
+        "🔞 فقط برای افراد ۱۸ سال به بالا "
+        "و در مناطق مجاز.\n"
+        "#1XBET #اخبار"
+    )
+
+    header = "📰 " + title.strip()
+
+    body = body.strip()
+
+    max_length = 1000 - len(header) - len(footer) - 4
+
+    if len(body) > max_length:
+        body = body[:max_length - 1].rsplit(" ", 1)[0] + "…"
+
+    return header + "\n\n" + body + footer
 
 
-def fixtures(day):
-    dates = [(day + timedelta(days=d)).strftime("%Y%m%d") for d in (-1, 0, 1)]
-    out = []
-    for path, name in LEAGUES:
-        n = 0
-        total = 0
-        ids = set()
-        for dt in dates:
-            try:
-                j = requests.get(ESPN + path + "/scoreboard", params={"dates": dt}, headers=H, timeout=30).json()
-            except Exception as e:
-                print("fixtures fail", path, dt, str(e)[:60])
-                continue
-            for ev in j.get("events", []):
-                total += 1
-                try:
-                    if ev.get("id") in ids:
-                        continue
-                    t = datetime.fromisoformat(ev["date"].replace("Z", "+00:00")).astimezone(IR)
-                    if t.date() != day.date() or ev["status"]["type"]["state"] != "pre":
-                        continue
-                    cs = ev["competitions"][0]["competitors"]
-                    h = [c for c in cs if c.get("homeAway") == "home"][0]["team"]["displayName"]
-                    w = [c for c in cs if c.get("homeAway") == "away"][0]["team"]["displayName"]
-                    ids.add(ev.get("id"))
-                    out.append(dict(league=name, t=t, home=h, away=w, key=name + "|" + h + "|" + w + "|" + t.strftime("%Y%m%d")))
-                    n += 1
-                except Exception:
-                    continue
-        print("fixtures", path, "events:", total, "used:", n)
-    return out
+def send_post(photo, title, body):
+    keyboard = {
+        "inline_keyboard": [[
+            {
+                "text": PROMO_BUTTON,
+                "url": PROMO_URL
+            }
+        ]]
+    }
+
+    caption = build_caption(title, body)
+
+    response = requests.post(
+        API + "sendPhoto",
+        data={
+            "chat_id": CHANNEL,
+            "caption": caption,
+            "reply_markup": json.dumps(
+                keyboard,
+                ensure_ascii=False
+            )
+        },
+        files={
+            "photo": (
+                "news.jpg",
+                photo,
+                "image/jpeg"
+            )
+        },
+        timeout=120
+    )
+
+    print(
+        "TELEGRAM:",
+        response.status_code,
+        response.text[:400],
+        flush=True
+    )
+
+    return (
+        response.ok
+        and response.json().get("ok") is True
+    )
 
 
-def fix_msg(fx, label):
-    names = sorted({x["home"] for x in fx} | {x["away"] for x in fx})
-    fa = gemini("Translate these sports team names to Persian using their common Persian spellings. Return ONLY a JSON object mapping each English name to its Persian name.\n" + json.dumps(names))
-    if not isinstance(fa, dict):
-        fa = {}
-    order = {name: i for i, (_, name) in enumerate(LEAGUES)}
-    fx.sort(key=lambda x: (order[x["league"]], x["t"]))
-    lines = ["📅 بازی‌های مهم " + label]
-    cur = None
-    for x in fx[:40]:
-        if x["league"] != cur:
-            cur = x["league"]
-            lines += ["", "🏆 " + cur]
-        lines.append("⏰ " + x["t"].strftime("%H:%M") + "  " + fa.get(x["home"], x["home"]) + " - " + fa.get(x["away"], x["away"]))
-    lines += ["", "🕐 ساعت‌ها به وقت ایران", "#برنامه_بازی_ها", CHAT]
-    return "\n".join(lines)
-
+# ==================================================
+# 8. MAIN
+# ==================================================
 
 def main():
-    st = load()
-    now = datetime.now(IR)
-    h = datetime.now(timezone.utc).hour
-    if DRY or 16 <= h <= 17:
-        fx = [x for x in fixtures(now + timedelta(days=1)) if x["key"] not in st["fx"]]
-        if fx:
-            msg = fix_msg(fx, "فردا")
-            print(msg)
-            if not DRY and tg(msg):
-                st["fx"] += [x["key"] for x in fx]
-                save(st)
-    cand = candidates(collect(), set(st["keys"]))
-    print("candidates:", len(cand))
-    if not cand:
+
+    if not TOKEN or not CHANNEL or not GEMINI_KEY:
+        raise RuntimeError(
+            "Missing TELEGRAM_TOKEN, CHANNEL_ID or GEMINI_KEY"
+        )
+
+    if not DRY_RUN:
+        if (
+            not PROMO_URL.startswith("https://")
+            or "REPLACE-WITH" in PROMO_URL
+        ):
+            raise RuntimeError(
+                "Set your approved HTTPS PROMO_URL in post.py"
+            )
+
+    history = load_history()
+
+    print(
+        "TEHRAN TIME:",
+        datetime.now(IRAN_TIME).strftime("%Y-%m-%d %H:%M"),
+        flush=True
+    )
+
+    print("DRY RUN:", DRY_RUN)
+
+    articles = collect_news()
+
+    candidates = []
+
+    old_keys = set(history["keys"])
+    old_titles = {
+        normalize_title(x)
+        for x in history["titles"]
+    }
+
+    for article in articles:
+
+        title_key = normalize_title(article["title"])
+
+        if article["link"] in old_keys:
+            continue
+
+        if title_key in old_titles:
+            continue
+
+        candidates.append(article)
+
+    candidates = candidates[:15]
+
+    print(
+        "NEW CANDIDATES:",
+        len(candidates),
+        flush=True
+    )
+
+    if not candidates:
+        print("NO NEW NEWS")
         return
-    data = {"published": st["titles"][-30:], "items": [dict(i=i, group=x["sport"], title=x["title"], summary=x["desc"][:700]) for i, x in enumerate(cand)]}
-    j = gemini(PROMPT + json.dumps(data, ensure_ascii=False))
-    if not isinstance(j, list):
-        print("translation failed")
+
+    input_data = {
+        "published_headlines": history["titles"][-50:],
+        "items": [
+            {
+                "i": i,
+                "title": item["title"],
+                "summary": item["description"],
+                "published": item["date"]
+            }
+            for i, item in enumerate(candidates)
+        ]
+    }
+
+    result = gemini(
+        PROMPT
+        + "\n\nNEWS DATA:\n"
+        + json.dumps(
+            input_data,
+            ensure_ascii=False
+        )
+    )
+
+    if not isinstance(result, list):
+        print("GEMINI RETURNED INVALID DATA")
         return
-    meta = {m["i"]: m for m in j if isinstance(m, dict) and "i" in m}
-    posted = False
-    for i, x in enumerate(cand):
-        m = meta.get(i)
-        if not m:
+
+    translated = {
+        item.get("i"): item
+        for item in result
+        if isinstance(item, dict)
+        and isinstance(item.get("i"), int)
+    }
+
+    published = False
+
+    for i, article in enumerate(candidates):
+
+        item = translated.get(i)
+
+        if not item:
             continue
-        if m.get("skip") or m.get("dup"):
-            print("skipped:", "dup" if m.get("dup") else "skip", "|", x["sport"], "|", x["title"][:80])
-            st["keys"].append(x["key"])
+
+        if item.get("skip") or item.get("dup"):
+            print("SKIPPED:", article["title"][:100])
+
+            history["keys"].append(article["link"])
             continue
-        if posted or not m.get("title") or not m.get("text"):
+
+        title = str(item.get("title", "")).strip()
+        body = str(item.get("text", "")).strip()
+
+        if not title or not body:
             continue
-        iran = bool(m.get("iran"))
-        if x["sport"] == "iran" and not iran:
-            print("skipped: not about iran |", x["title"][:80])
-            st["keys"].append(x["key"])
+
+        if len(title) > 150 or len(body) < 60:
             continue
-        s = m.get("sport") if m.get("sport") in EMO else (x["sport"] if x["sport"] in EMO else "other")
-        imgs = x["imgs"]
-        if not imgs:
-            if x["gn"]:
-                imgs = gn_image(x["key"])
-            elif x["key"].startswith("http"):
-                imgs = page_image(x["key"])
-                print("image from page:", len(imgs))
-        if not imgs:
-            print("no image, next:", x["title"][:80])
-            st["keys"].append(x["key"])
+
+        photo = get_article_photo(article)
+
+        if not photo:
+            print(
+                "NO USABLE IMAGE, TRY NEXT ARTICLE:",
+                title[:100]
+            )
             continue
-        cap = build(str(m["title"]), str(m["text"]), s, iran, x["src"])
-        print(cap)
-        print("images:", imgs[:2])
-        if DRY or send_post(cap, imgs):
-            posted = True
-            if not DRY:
-                st["keys"].append(x["key"])
-                st["titles"].append(str(m["title"]))
-    if not posted:
-        print("nothing posted this run")
-    if not DRY:
-        save(st)
+
+        caption = build_caption(title, body)
+
+        print("\nPREVIEW:")
+        print(caption)
+        print("IMAGE SIZE:", photo.getbuffer().nbytes)
+
+        if DRY_RUN:
+            print("DRY RUN: NOT PUBLISHED")
+            published = True
+            break
+
+        if send_post(photo, title, body):
+
+            history["keys"].append(article["link"])
+            history["titles"].append(title)
+
+            save_history(history)
+
+            print(
+                "SUCCESS: ONE NEWS POST PUBLISHED",
+                flush=True
+            )
+
+            published = True
+            break
+
+        print("TELEGRAM SEND FAILED")
+
+    if not published:
+        print("NO POST PUBLISHED IN THIS RUN")
+
+    if not DRY_RUN:
+        save_history(history)
 
 
-main()
+if __name__ == "__main__":
+    main()
