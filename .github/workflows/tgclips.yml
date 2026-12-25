@@ -1,54 +1,12 @@
-name: Instagram Reels Bot
+
+name: Old Instagram Bot - Disabled
 
 on:
-  schedule:
-    # Tehran time: every hour from 08:17 through 23:17 (UTC+3:30)
-    - cron: "47 4-19 * * *"
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: "Test only; do not publish to Telegram"
-        type: boolean
-        default: true
-
-permissions:
-  contents: write
-
-concurrency:
-  group: instagram-reels-bot
-  cancel-in-progress: false
 
 jobs:
-  publish:
+  disabled:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          python -m pip install --upgrade pip yt-dlp requests
-
-      - name: Scan Instagram and publish one new video
-        run: python tgclips.py
-        env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          VIDEO_CHANNEL_ID: ${{ secrets.VIDEO_CHANNEL_ID }}
-          CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
-          INSTAGRAM_COOKIES: ${{ secrets.INSTAGRAM_COOKIES }}
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
-
-      - name: Save duplicate history
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run != true }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tgclips_sent.json
-          git diff --cached --quiet || (git commit -m "Update Instagram video history" && git pull --rebase && git push)
+      - name: Disabled
+        run: echo "Instagram publishing has been disabled."
