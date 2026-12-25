@@ -8,8 +8,8 @@ import xml.etree.ElementTree as ET
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote, urljoin
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from urllib.parse import quote, urljoin, urlparse
+from PIL import Image, ImageDraw, ImageFont
 
 print("START: 1XBET PERSIAN NEWS BOT", flush=True)
 
@@ -26,7 +26,8 @@ HISTORY_FILE = "news_sent.json"
 IRAN_TIME = timezone(timedelta(hours=3, minutes=30))
 
 USER_AGENT = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept-Language": "en-US,en;q=0.9",
 }
 
 MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
@@ -71,17 +72,14 @@ def save_history(data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 def normalize_title(value):
-    # نرمال‌سازی قوی‌تر برای جلوگیری از تکراری
     t = (value or "").lower()
     t = re.sub(r"[^\w\s]", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    # حذف کلمات خیلی رایج که باعث شباهت کاذب می‌شوند
     stop = {"1xbet", "1x", "bet", "شرکت", "خبر", "اعلام", "کرد", "شد", "است", "به", "از", "در", "با", "و", "که"}
     words = [w for w in t.split() if w not in stop and len(w) > 2]
     return " ".join(words)[:120]
 
 def is_similar(title, old_titles):
-    """چک شباهت قوی برای جلوگیری از خبر تکراری"""
     norm = normalize_title(title)
     if not norm:
         return True
@@ -89,14 +87,11 @@ def is_similar(title, old_titles):
         old_norm = normalize_title(old)
         if not old_norm:
             continue
-        # اگر بیش از ۷۰٪ کلمات مشترک باشند → تکراری
         set1 = set(norm.split())
         set2 = set(old_norm.split())
         if not set1 or not set2:
             continue
-        intersection = len(set1 & set2)
-        union = len(set1 | set2)
-        if intersection / union > 0.65:
+        if len(set1 & set2) / len(set1 | set2) > 0.65:
             return True
     return False
 
@@ -202,153 +197,152 @@ def gemini(prompt, max_attempts=4):
         time.sleep(8)
     return None
 
+# ====================== بخش قوی استخراج عکس واقعی ======================
+
+def is_bad_image(url):
+    u = (url or "").lower()
+    bad = ["logo", "icon", "favicon", "avatar", "pixel", "sprite", "1x1", "blank", 
+           "google", "gstatic", "lh3.google", "doubleclick", "tracking", "ads"]
+    return any(b in u for b in bad) or u.endswith((".svg", ".gif", ".ico", ".webp?w=1"))
+
+def resolve_google_news_url(link):
+    """لینک Google News را به آدرس واقعی سایت خبر تبدیل می‌کند"""
+    if "news.google.com" not in link:
+        return link
+
+    try:
+        # روش ۱: گرفتن ریدایرکت نهایی
+        r = requests.get(link, headers=USER_AGENT, timeout=20, allow_redirects=True)
+        final = r.url
+        if "news.google.com" not in final and "google.com" not in final:
+            print("  GN resolved via redirect →", final[:80])
+            return final
+    except:
+        pass
+
+    try:
+        # روش ۲: استخراج از صفحه Google News (مشابه کد قدیمی)
+        m = re.search(r"/articles/([^?/]+)", link)
+        if not m:
+            return link
+        gid = m.group(1)
+
+        t = requests.get(f"https://news.google.com/rss/articles/{gid}", headers=USER_AGENT, timeout=15).text
+        sg = re.search(r'data-n-a-sg="([^"]+)"', t)
+        ts = re.search(r'data-n-a-ts="([^"]+)"', t)
+        if not (sg and ts):
+            return link
+
+        inner = f'["garturlreq",[["X","X",["X","X"],null,null,1,1,"US:en",null,1,null,null,null,null,null,0,1],"X","X",1,[1,1,1],1,1,null,0,0,null,0],"{gid}",{ts.group(1)},"{sg.group(1)}"]'
+        body = "f.req=" + quote(json.dumps([[["Fbv4je", inner]]]))
+        r = requests.post(
+            "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+            headers={**USER_AGENT, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
+            data=body,
+            timeout=20
+        )
+        real = json.loads(json.loads(r.text.split("\n\n")[1])[0][2])[1]
+        if real and "http" in real:
+            print("  GN resolved via decode →", real[:80])
+            return real
+    except Exception as e:
+        print("  GN resolve fail:", str(e)[:60])
+
+    return link
+
 def get_page_images(url):
+    """استخراج قوی og:image و تصاویر صفحه"""
     images = []
     try:
         r = requests.get(url, headers=USER_AGENT, timeout=25, allow_redirects=True)
-        page = r.text[:1000000]
+        page = r.text[:1200000]
+        base = r.url
+
+        # اولویت ۱: og:image و twitter:image
         patterns = [
-            r'og:image["\'][^>]+content=["\']([^"\']+)',
-            r'content=["\']([^"\']+)["\'][^>]+og:image',
-            r'twitter:image["\'][^>]+content=["\']([^"\']+)',
-            r'content=["\']([^"\']+)["\'][^>]+twitter:image',
-            r'<img[^>]+(?:src|data-src)=["\']([^"\']+\.(?:jpg|jpeg|png|webp)[^"\']*)["\']',
+            r'property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
+            r'content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+            r'name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)',
+            r'content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image["\']',
+            r'property=["\']og:image:secure_url["\'][^>]+content=["\']([^"\']+)',
         ]
         for p in patterns:
             for m in re.findall(p, page, re.I):
-                images.append(urljoin(r.url, html.unescape(m.split()[0])))
-    except:
-        pass
+                img = html.unescape(m.strip())
+                if img.startswith("//"):
+                    img = "https:" + img
+                elif img.startswith("/"):
+                    img = urljoin(base, img)
+                if img.startswith("http") and not is_bad_image(img):
+                    images.append(img)
+
+        # اولویت ۲: تصاویر بزرگ داخل صفحه
+        for m in re.findall(r'<img[^>]+(?:src|data-src|data-lazy-src)=["\']([^"\']+\.(?:jpg|jpeg|png|webp)[^"\']*)["\']', page, re.I):
+            img = html.unescape(m.strip())
+            if img.startswith("//"):
+                img = "https:" + img
+            elif img.startswith("/"):
+                img = urljoin(base, img)
+            if img.startswith("http") and not is_bad_image(img):
+                images.append(img)
+
+    except Exception as e:
+        print("  page scrape fail:", str(e)[:50])
+
+    # حذف تکراری و اولویت به og
     return list(dict.fromkeys(images))
 
-def is_bad(url):
-    u = url.lower()
-    return any(x in u for x in ["logo", "icon", "favicon", "avatar", "pixel", "google", "gstatic", "lh3.google"]) or u.endswith((".svg", ".gif", ".ico"))
-
-def make_jpeg_from_url(url, referer):
+def make_jpeg_from_url(url, referer=None):
     try:
-        r = requests.get(url, headers={**USER_AGENT, "Referer": referer}, timeout=25)
-        if len(r.content) < 5000:
+        headers = {**USER_AGENT}
+        if referer:
+            headers["Referer"] = referer
+        r = requests.get(url, headers=headers, timeout=25)
+        if len(r.content) < 8000:  # خیلی کوچک رد شود
             return None
         img = Image.open(BytesIO(r.content)).convert("RGB")
         w, h = img.size
-        if w < 300 or h < 200:
+        if w < 400 or h < 250:  # کیفیت پایین رد شود
             return None
-        img.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
+        img.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
         out = BytesIO()
         img.save(out, "JPEG", quality=88, optimize=True)
         out.seek(0)
         return out
-    except:
+    except Exception as e:
+        print("  download fail:", str(e)[:50])
         return None
 
-def create_fallback_image(title, body):
-    """
-    طراحی حرفه‌ای و خوانا:
-    - پس‌زمینه آبی تیره اما روشن‌تر از قبل
-    - عنوان بزرگ و سفید با کنتراست عالی
-    - لوگوی آبی 1xBet خیلی واضح
-    - ظاهر کارت خبری مدرن
-    """
-    width, height = 1280, 720
-
-    # پس‌زمینه گرادیان آبی تیره اما قابل خواندن
-    img = Image.new("RGB", (width, height), (12, 22, 48))
-    draw = ImageDraw.Draw(img)
-
-    # گرادیان نرم از بالا به پایین
-    for y in range(height):
-        r = int(12 + (y / height) * 8)
-        g = int(22 + (y / height) * 12)
-        b = int(48 + (y / height) * 25)
-        draw.line([(0, y), (width, y)], fill=(r, g, b))
-
-    # نوار آبی روشن بالا
-    draw.rectangle([0, 0, width, 14], fill=(37, 99, 235))
-
-    # دایره‌های نرم تزئینی (حس مدرن)
-    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    od.ellipse([950, -80, 1450, 420], fill=(30, 70, 160, 70))
-    od.ellipse([-120, 400, 380, 900], fill=(20, 50, 120, 60))
-    img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
-    draw = ImageDraw.Draw(img)
-
-    # فونت
-    try:
-        font_title = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 44)
-        font_logo = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 40)
-        font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 20)
-    except:
-        font_title = ImageFont.load_default()
-        font_logo = ImageFont.load_default()
-        font_small = ImageFont.load_default()
-
-    # عنوان (کوتاه و خوانا)
-    title = title.strip()
-    if len(title) > 58:
-        title = title[:55] + "..."
-
-    # محاسبه موقعیت مرکز
-    bbox = draw.textbbox((0, 0), title, font=font_title)
-    tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
-    x = (width - tw) // 2
-    y = (height - th) // 2 - 40
-
-    # سایه قوی برای خوانایی
-    for dx, dy in [(3, 3), (2, 2), (1, 1)]:
-        draw.text((x + dx, y + dy), title, fill=(0, 0, 0), font=font_title)
-    draw.text((x, y), title, fill=(255, 255, 255), font=font_title)
-
-    # خط آبی زیر عنوان
-    line_y = y + th + 28
-    draw.rectangle([width//2 - 160, line_y, width//2 + 160, line_y + 4], fill=(37, 99, 235))
-
-    # لوگوی 1xBet (پایین راست - خیلی واضح)
-    logo = "1xBet"
-    bbox = draw.textbbox((0, 0), logo, font=font_logo)
-    lw = bbox[2] - bbox[0]
-    lh = bbox[3] - bbox[1]
-    pad_x, pad_y = 26, 14
-    box_w = lw + pad_x * 2
-    box_h = lh + pad_y * 2
-    bx = width - box_w - 48
-    by = height - box_h - 42
-
-    # سایه لوگو
-    draw.rounded_rectangle([bx+3, by+3, bx+box_w+3, by+box_h+3], radius=16, fill=(0, 0, 0))
-    # خود لوگو
-    draw.rounded_rectangle([bx, by, bx+box_w, by+box_h], radius=16, fill=(37, 99, 235))
-    draw.text((bx + pad_x, by + pad_y - 2), logo, fill=(255, 255, 255), font=font_logo)
-
-    # نوار آبی پایین
-    draw.rectangle([0, height - 10, width, height], fill=(37, 99, 235))
-
-    # متن کوچک
-    draw.text((40, height - 38), "1xBet Official News", fill=(180, 200, 240), font=font_small)
-
-    out = BytesIO()
-    img.save(out, "JPEG", quality=93, optimize=True)
-    out.seek(0)
-    print(">>> FALLBACK IMAGE CREATED (clean + high contrast + clear logo)")
-    return out
-
 def get_article_photo(article, title, body):
-    urls = (article.get("images") or []) + get_page_images(article["link"])
-    urls = list(dict.fromkeys(urls))
-    print(f"Trying {len(urls)} real images → {article['title'][:45]}")
-    
-    for url in urls:
-        if not url or is_bad(url):
+    """اولویت کامل با عکس واقعی خود خبر"""
+    candidates = []
+
+    # ۱. عکس‌هایی که از RSS آمده
+    candidates.extend(article.get("images") or [])
+
+    # ۲. لینک را به آدرس واقعی تبدیل کن (مهم‌ترین بخش)
+    real_link = resolve_google_news_url(article["link"])
+    print(f"Real link: {real_link[:90]}")
+
+    # ۳. از صفحه واقعی عکس بگیر
+    page_imgs = get_page_images(real_link)
+    candidates.extend(page_imgs)
+
+    # حذف تکراری
+    candidates = list(dict.fromkeys(candidates))
+    print(f"Found {len(candidates)} candidate images")
+
+    for url in candidates:
+        if is_bad_image(url):
             continue
-        photo = make_jpeg_from_url(url, article["link"])
+        print("  Trying:", url[:90])
+        photo = make_jpeg_from_url(url, referer=real_link)
         if photo:
             print("  >>> REAL PHOTO ACCEPTED")
             return photo
 
-    print("  >>> No real photo → creating clean branded image")
-    return create_fallback_image(title, body)
+    print("  >>> No usable real photo found")
+    return None   # اگر عکس واقعی نبود، پست نکن (طبق درخواست تو)
 
 def build_caption(title, body):
     footer = "\n\nبرای ثبت نام وارد شوید\n\n🔞 فقط برای افراد ۱۸ سال به بالا و در مناطق مجاز.\n#1xBet #اخبار"
@@ -390,11 +384,11 @@ def main():
         if a["link"] in old_keys:
             continue
         if is_similar(a["title"], old_titles):
-            print("SKIPPED DUPLICATE (similar title):", a["title"][:60])
+            print("SKIPPED DUPLICATE:", a["title"][:60])
             continue
         candidates.append(a)
 
-    candidates = candidates[:30]
+    candidates = candidates[:25]
     print("NEW CANDIDATES:", len(candidates), flush=True)
 
     if not candidates:
@@ -421,13 +415,17 @@ def main():
         if len(title) < 10 or len(body) < 50:
             continue
 
-        # دوباره چک تکراری بعد از ترجمه
         if is_similar(title, history["titles"]):
-            print("SKIPPED AFTER TRANSLATE (similar):", title)
+            print("SKIPPED AFTER TRANSLATE:", title)
             history["keys"].append(article["link"])
             continue
 
         photo = get_article_photo(article, title, body)
+
+        if photo is None:
+            print("No real photo → skip this news")
+            history["keys"].append(article["link"])  # تا دوباره امتحان نشه
+            continue
 
         print("\n=== PREVIEW ===")
         print(build_caption(title, body))
@@ -441,7 +439,7 @@ def main():
             history["keys"].append(article["link"])
             history["titles"].append(title)
             save_history(history)
-            print(">>> SUCCESS PUBLISHED <<<")
+            print(">>> SUCCESS PUBLISHED WITH REAL PHOTO <<<")
             break
 
     save_history(history)
