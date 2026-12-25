@@ -9,7 +9,7 @@ from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urljoin, urlparse
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 
 print("START: 1XBET PERSIAN NEWS BOT", flush=True)
 
@@ -216,75 +216,99 @@ def make_jpeg_from_url(url, referer):
         return None
 
 def create_fallback_image(title, body):
-    """اگر عکس واقعی نبود، یک عکس حرفه‌ای با لوگوی آبی 1xBet می‌سازد"""
+    """عکس حرفه‌ای تمیز با تم آبی تیره + لوگوی آبی 1xBet (بدون متن طولانی خبر)"""
     width, height = 1280, 720
-    img = Image.new("RGB", (width, height), color=(15, 23, 42))  # پس‌زمینه تیره
+
+    # پس‌زمینه گرادیان تیره آبی
+    img = Image.new("RGB", (width, height), color=(8, 15, 35))
     draw = ImageDraw.Draw(img)
 
-    # نوار آبی بالا
-    draw.rectangle([0, 0, width, 12], fill=(37, 99, 235))
+    # لایه‌های رنگی برای حس عمق و حرفه‌ای بودن
+    for i in range(0, height, 4):
+        alpha = int(25 + (i / height) * 40)
+        color = (12, 25 + alpha // 3, 55 + alpha // 2)
+        draw.line([(0, i), (width, i)], fill=color)
 
-    # تلاش برای فونت (اگر سیستم فونت نداشته باشد از پیش‌فرض استفاده می‌کند)
+    # نوار آبی روشن بالا
+    draw.rectangle([0, 0, width, 10], fill=(37, 99, 235))
+
+    # دایره‌های تزئینی نرم در پس‌زمینه (حس ورزش/اسپانسر)
+    for cx, cy, r, col in [
+        (1100, 180, 220, (20, 40, 90)),
+        (150, 550, 180, (15, 30, 70)),
+        (980, 620, 140, (25, 50, 100)),
+    ]:
+        overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+        od = ImageDraw.Draw(overlay)
+        od.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(*col, 90))
+        img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
+        draw = ImageDraw.Draw(img)
+
+    # فونت‌ها
     try:
-        font_large = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 42)
-        font_medium = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 28)
-        font_logo = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 36)
+        font_title = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
+        font_logo = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 42)
+        font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 22)
     except:
-        font_large = ImageFont.load_default()
-        font_medium = ImageFont.load_default()
+        font_title = ImageFont.load_default()
         font_logo = ImageFont.load_default()
+        font_small = ImageFont.load_default()
 
-    # عنوان
-    title = title[:90] + ("..." if len(title) > 90 else "")
-    # ساده کردن برای نمایش
-    y = 80
-    draw.text((60, y), title, fill=(255, 255, 255), font=font_large)
+    # عنوان خبر (کوتاه و تمیز)
+    title = title.strip()
+    if len(title) > 70:
+        title = title[:67] + "..."
 
-    # متن کوتاه
-    short_body = body[:180] + "..." if len(body) > 180 else body
-    y = 200
-    # تقسیم متن به خطوط
-    words = short_body.split()
-    lines = []
-    current = ""
-    for w in words:
-        if len(current + " " + w) < 55:
-            current += " " + w if current else w
-        else:
-            lines.append(current)
-            current = w
-    if current:
-        lines.append(current)
+    # مرکز عنوان
+    bbox = draw.textbbox((0, 0), title, font=font_title)
+    tw = bbox[2] - bbox[0]
+    x = (width - tw) // 2
+    y = 260
 
-    for line in lines[:6]:
-        draw.text((60, y), line, fill=(200, 200, 200), font=font_medium)
-        y += 40
+    # سایه نرم برای عنوان
+    draw.text((x + 2, y + 2), title, fill=(0, 0, 0), font=font_title)
+    draw.text((x, y), title, fill=(255, 255, 255), font=font_title)
 
-    # لوگوی آبی 1xBet گوشه پایین راست
+    # خط جداکننده ظریف زیر عنوان
+    line_y = y + 70
+    draw.rectangle([width // 2 - 180, line_y, width // 2 + 180, line_y + 3], fill=(37, 99, 235))
+
+    # لوگوی آبی 1xBet (پایین راست)
     logo_text = "1xBet"
     bbox = draw.textbbox((0, 0), logo_text, font=font_logo)
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
-    
-    padding = 18
-    box_x = width - tw - padding * 2 - 40
-    box_y = height - th - padding * 2 - 30
-    
-    # پس‌زمینه آبی لوگو
+
+    padding_x, padding_y = 28, 16
+    box_w = tw + padding_x * 2
+    box_h = th + padding_y * 2
+    box_x = width - box_w - 50
+    box_y = height - box_h - 45
+
+    # سایه نرم لوگو
     draw.rounded_rectangle(
-        [box_x, box_y, box_x + tw + padding * 2, box_y + th + padding * 2],
-        radius=12,
+        [box_x + 4, box_y + 4, box_x + box_w + 4, box_y + box_h + 4],
+        radius=14,
+        fill=(0, 0, 0, 80)
+    )
+    # خود لوگو
+    draw.rounded_rectangle(
+        [box_x, box_y, box_x + box_w, box_y + box_h],
+        radius=14,
         fill=(37, 99, 235)
     )
-    draw.text((box_x + padding, box_y + padding - 2), logo_text, fill=(255, 255, 255), font=font_logo)
+    draw.text((box_x + padding_x, box_y + padding_y - 3), logo_text, fill=(255, 255, 255), font=font_logo)
 
     # نوار آبی پایین
     draw.rectangle([0, height - 8, width, height], fill=(37, 99, 235))
 
+    # متن کوچک پایین چپ
+    draw.text((40, height - 42), "Official News", fill=(160, 180, 220), font=font_small)
+
     out = BytesIO()
-    img.save(out, "JPEG", quality=90, optimize=True)
+    img.save(out, "JPEG", quality=92, optimize=True)
     out.seek(0)
-    print(">>> FALLBACK IMAGE CREATED WITH BLUE 1xBet LOGO")
+    print(">>> FALLBACK IMAGE CREATED (clean branded design + blue 1xBet logo)")
     return out
 
 def get_article_photo(article, title, body):
@@ -301,8 +325,8 @@ def get_article_photo(article, title, body):
             print("  >>> REAL PHOTO ACCEPTED")
             return photo
 
-    # اگر عکس واقعی نبود → عکس ساخته‌شده با لوگوی آبی
-    print("  >>> No real photo → creating branded image")
+    # اگر عکس واقعی نبود → عکس ساخته‌شده تمیز و حرفه‌ای با لوگوی آبی
+    print("  >>> No real photo → creating clean branded image")
     return create_fallback_image(title, body)
 
 def build_caption(title, body):
@@ -368,7 +392,6 @@ def main():
         if len(title) < 10 or len(body) < 50:
             continue
 
-        # اینجا دیگه همیشه عکس داریم (واقعی یا ساخته‌شده)
         photo = get_article_photo(article, title, body)
 
         print("\n=== PREVIEW ===")
