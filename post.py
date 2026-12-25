@@ -1,4 +1,3 @@
-
 import os
 import re
 import json
@@ -45,8 +44,9 @@ USER_AGENT = {
 }
 
 MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+    "gemini-1.5-flash-8b",
 ]
 
 # ==================================================
@@ -322,6 +322,7 @@ STRICT RULES:
 14. Keep the text concise and professional.
 15. Reject articles that do not provide enough
     information to write a factual news story.
+16. Always write the brand name exactly as "1xBet" (never use وان‌بت or any other Persian transliteration).
 
 Return ONLY a valid JSON array.
 
@@ -336,72 +337,83 @@ text = Persian news article.
 """
 
 
-def gemini(prompt):
-    for model in MODELS:
+def gemini(prompt, max_attempts=4):
+    """Try up to max_attempts times (original + 3 retries)."""
+    for attempt in range(1, max_attempts + 1):
+        print(f"GEMINI ATTEMPT {attempt}/{max_attempts}", flush=True)
 
-        endpoint = (
-            "https://generativelanguage.googleapis.com/"
-            "v1beta/models/"
-            + model
-            + ":generateContent"
-        )
-
-        try:
-            response = requests.post(
-                endpoint,
-                headers={
-                    "x-goog-api-key": GEMINI_KEY
-                },
-                json={
-                    "contents": [{
-                        "parts": [{
-                            "text": prompt
-                        }]
-                    }],
-                    "generationConfig": {
-                        "responseMimeType": "application/json",
-                        "temperature": 0.3
-                    }
-                },
-                timeout=100
+        for model in MODELS:
+            endpoint = (
+                "https://generativelanguage.googleapis.com/"
+                "v1beta/models/"
+                + model
+                + ":generateContent"
             )
 
-            print(
-                "GEMINI:",
-                model,
-                response.status_code,
-                flush=True
-            )
+            try:
+                response = requests.post(
+                    endpoint,
+                    headers={
+                        "x-goog-api-key": GEMINI_KEY
+                    },
+                    json={
+                        "contents": [{
+                            "parts": [{
+                                "text": prompt
+                            }]
+                        }],
+                        "generationConfig": {
+                            "responseMimeType": "application/json",
+                            "temperature": 0.3
+                        }
+                    },
+                    timeout=100
+                )
 
-            if response.status_code != 200:
-                print(response.text[:250])
-                continue
+                print(
+                    "GEMINI:",
+                    model,
+                    response.status_code,
+                    flush=True
+                )
 
-            result = response.json()
+                if response.status_code != 200:
+                    print(response.text[:250])
+                    continue
 
-            text = (
-                result["candidates"][0]
-                ["content"]["parts"][0]["text"]
-            )
+                result = response.json()
 
-            text = re.sub(
-                r"^```(?:json)?\s*",
-                "",
-                text.strip()
-            )
+                text = (
+                    result["candidates"][0]
+                    ["content"]["parts"][0]["text"]
+                )
 
-            text = re.sub(r"\s*```$", "", text)
+                text = re.sub(
+                    r"^```(?:json)?\s*",
+                    "",
+                    text.strip()
+                )
 
-            return json.loads(text)
+                text = re.sub(r"\s*```$", "", text)
 
-        except Exception as e:
-            print(
-                "GEMINI ERROR:",
-                model,
-                str(e)[:180],
-                flush=True
-            )
+                parsed = json.loads(text)
 
+                if isinstance(parsed, list):
+                    return parsed
+
+            except Exception as e:
+                print(
+                    "GEMINI ERROR:",
+                    model,
+                    str(e)[:180],
+                    flush=True
+                )
+
+        if attempt < max_attempts:
+            print(f"Waiting 8 seconds before retry {attempt + 1}...", flush=True)
+            time.sleep(8)
+
+    print("GEMINI FAILED AFTER ALL ATTEMPTS", flush=True)
     return None
 
 
@@ -475,14 +487,15 @@ def make_jpeg(url, article_url):
 
         image = image.convert("RGB")
 
-        image.thumbnail((2200, 2200))
+        # Keep higher quality
+        image.thumbnail((2400, 2400))
 
         output = BytesIO()
 
         image.save(
             output,
             format="JPEG",
-            quality=86,
+            quality=90,
             optimize=True
         )
 
@@ -493,7 +506,7 @@ def make_jpeg(url, article_url):
             image.save(
                 output,
                 format="JPEG",
-                quality=72,
+                quality=78,
                 optimize=True
             )
             output.seek(0)
@@ -517,7 +530,7 @@ def get_article_photo(article):
             continue
 
         if re.search(
-            r"logo|icon|avatar|pixel|placeholder|\\.svg|\\.gif",
+            r"logo|icon|avatar|pixel|placeholder|\.svg|\.gif",
             url,
             re.I
         ):
@@ -542,16 +555,17 @@ def get_article_photo(article):
 def build_caption(title, body):
     footer = (
         "\n\n"
+        "برای ثبت نام وارد شوید\n\n"
         "🔞 فقط برای افراد ۱۸ سال به بالا "
         "و در مناطق مجاز.\n"
-        "#1XBET #اخبار"
+        "#1xBet #اخبار"
     )
 
     header = "📰 " + title.strip()
 
     body = body.strip()
 
-    max_length = 1000 - len(header) - len(footer) - 4
+    max_length = 1024 - len(header) - len(footer) - 4
 
     if len(body) > max_length:
         body = body[:max_length - 1].rsplit(" ", 1)[0] + "…"
@@ -691,7 +705,7 @@ def main():
     )
 
     if not isinstance(result, list):
-        print("GEMINI RETURNED INVALID DATA")
+        print("GEMINI RETURNED INVALID DATA - WILL RETRY NEXT RUN")
         return
 
     translated = {
@@ -725,6 +739,7 @@ def main():
         if len(title) > 150 or len(body) < 60:
             continue
 
+        # فقط خبرهایی که عکس دارند ارسال شوند
         photo = get_article_photo(article)
 
         if not photo:
@@ -732,6 +747,8 @@ def main():
                 "NO USABLE IMAGE, TRY NEXT ARTICLE:",
                 title[:100]
             )
+            # لینک را هم ذخیره می‌کنیم تا دوباره تلاش نکند
+            history["keys"].append(article["link"])
             continue
 
         caption = build_caption(title, body)
