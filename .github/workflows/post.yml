@@ -78,8 +78,8 @@ jobs:
         run: |
           python post.py
 
-      - name: Save duplicate history
-        if: ${{ always() && github.event_name != 'workflow_dispatch' }}
+            - name: Save duplicate history
+        if: ${{ always() && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false) }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
