@@ -4,13 +4,14 @@ import json
 import html
 import time
 import logging
+import hashlib
 import requests
 import xml.etree.ElementTree as ET
 
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse, parse_qsl, urlencode
 
 from PIL import Image, ImageOps
 from bs4 import BeautifulSoup
@@ -26,7 +27,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s"
 )
 
-log = logging.getLogger("1xbet-news")
+log = logging.getLogger("persian-news")
 
 TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 CHANNEL = os.getenv("CHANNEL_ID", "").strip()
@@ -44,6 +45,10 @@ PROMO_URL = os.getenv(
 PROMO_BUTTON = "🔗 ورود به وب‌سایت 1xBet"
 
 HISTORY_FILE = "news_sent.json"
+
+IRAN_TIME = timezone(
+    timedelta(hours=3, minutes=30)
+)
 
 MAX_POSTS = 1
 MAX_CANDIDATES = 40
@@ -63,128 +68,291 @@ SESSION.headers.update(HEADERS)
 
 
 # =====================================
-# EXPANDED NEWS SOURCES
+# NEWS SEARCHES
 # =====================================
+
+# Each search contains:
+# query, language, country, edition, category
 
 SEARCHES = [
 
-    # GENERAL NEWS
+    # ==================================
+    # 1XBET COMPANY NEWS
+    # ==================================
 
-    ('"1xBet" when:14d', "en-US", "US", "US:en"),
+    ('"1xBet" when:14d',
+     "en-US", "US", "US:en", "company"),
 
     ('"1xBet" sponsorship when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('"1xBet" partnership when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('"1xBet" announcement when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('"1xBet" charity when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('"1xBet" award when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
-    # INDUSTRY NEWS
+    # ==================================
+    # INDUSTRY SOURCES
+    # ==================================
 
     ('site:yogonet.com "1xBet" when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('site:focusgn.com "1xBet" when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('site:igamingbusiness.com "1xBet" when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('site:sbcnews.co.uk "1xBet" when:14d',
-     "en-US", "GB", "GB:en"),
-
-    # NEW SOURCES
+     "en-US", "GB", "GB:en", "company"),
 
     ('site:gamblinginsider.com "1xBet" when:14d',
-     "en-US", "GB", "GB:en"),
+     "en-US", "GB", "GB:en", "company"),
 
     ('site:casinobeats.com "1xBet" when:14d',
-     "en-US", "GB", "GB:en"),
+     "en-US", "GB", "GB:en", "company"),
 
     ('site:europeangaming.eu "1xBet" when:14d',
-     "en-US", "GB", "GB:en"),
+     "en-US", "GB", "GB:en", "company"),
 
     ('site:sigma.world "1xBet" when:14d',
-     "en-US", "GB", "GB:en"),
-
-    ('site:igamingtoday.com "1xBet" when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "GB", "GB:en", "company"),
 
     ('site:sbcamericas.com "1xBet" when:14d',
-     "en-US", "US", "US:en"),
-
-    # ADDITIONAL NEWS SOURCES
+     "en-US", "US", "US:en", "company"),
 
     ('site:africa.com "1xBet" when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('site:ghanaweb.com "1xBet" when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('site:pulse.ug "1xBet" when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
     ('site:mynewsdesk.com "1xBet" when:14d',
-     "en-US", "US", "US:en"),
+     "en-US", "US", "US:en", "company"),
 
-    # RUSSIAN
+    # ==================================
+    # MULTILINGUAL COMPANY NEWS
+    # ==================================
 
     ('"1xBet" новости when:14d',
-     "ru", "RU", "RU:ru"),
+     "ru", "RU", "RU:ru", "company"),
 
     ('"1xBet" партнерство when:14d',
-     "ru", "RU", "RU:ru"),
+     "ru", "RU", "RU:ru", "company"),
 
     ('"1xBet" спонсорство when:14d',
-     "ru", "RU", "RU:ru"),
-
-    # SPANISH
+     "ru", "RU", "RU:ru", "company"),
 
     ('"1xBet" noticias when:14d',
-     "es", "ES", "ES:es"),
+     "es", "ES", "ES:es", "company"),
 
     ('"1xBet" patrocinio when:14d',
-     "es", "ES", "ES:es"),
-
-    # PORTUGUESE
+     "es", "ES", "ES:es", "company"),
 
     ('"1xBet" notícias when:14d',
-     "pt-BR", "BR", "BR:pt"),
-
-    # FRENCH
+     "pt-BR", "BR", "BR:pt", "company"),
 
     ('"1xBet" actualités when:14d',
-     "fr", "FR", "FR:fr"),
+     "fr", "FR", "FR:fr", "company"),
 
     ('"1xBet" partenariat when:14d',
-     "fr", "FR", "FR:fr")
+     "fr", "FR", "FR:fr", "company"),
+
+    # ==================================
+    # FOOTBALL
+    # ==================================
+
+    ('football fixtures today when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('football matches today when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('Premier League fixtures when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('La Liga fixtures when:2d',
+     "en-US", "ES", "ES:en", "sports"),
+
+    ('Serie A fixtures when:2d',
+     "en-US", "IT", "IT:en", "sports"),
+
+    ('Bundesliga fixtures when:2d',
+     "en-US", "DE", "DE:en", "sports"),
+
+    ('Champions League fixtures when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('Europa League fixtures when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('football match results when:1d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('site:espn.com/soccer fixtures when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('site:skysports.com/football fixtures when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('site:bbc.com/sport/football fixtures when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    # ==================================
+    # BASKETBALL
+    # ==================================
+
+    ('NBA games today when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('NBA schedule today when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('NBA results today when:1d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('EuroLeague basketball fixtures when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('FIBA basketball tournament when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    # ==================================
+    # TENNIS
+    # ==================================
+
+    ('ATP tennis schedule today when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('WTA tennis schedule today when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('tennis tournament results when:1d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('Grand Slam tennis schedule when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    # ==================================
+    # BOXING AND MMA
+    # ==================================
+
+    ('UFC fight card when:3d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('UFC event results when:1d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('MMA event schedule when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('boxing fight schedule when:3d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('boxing fight results when:1d',
+     "en-US", "US", "US:en", "sports"),
+
+    # ==================================
+    # FORMULA 1
+    # ==================================
+
+    ('Formula 1 race weekend when:3d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('Formula 1 qualifying results when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('Formula 1 Grand Prix schedule when:3d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    # ==================================
+    # CRICKET
+    # ==================================
+
+    ('cricket matches today when:2d',
+     "en-US", "IN", "IN:en", "sports"),
+
+    ('IPL cricket schedule when:2d',
+     "en-US", "IN", "IN:en", "sports"),
+
+    ('international cricket fixtures when:2d',
+     "en-US", "IN", "IN:en", "sports"),
+
+    # ==================================
+    # HOCKEY
+    # ==================================
+
+    ('NHL games today when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('NHL results today when:1d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('ice hockey tournament schedule when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    # ==================================
+    # VOLLEYBALL
+    # ==================================
+
+    ('volleyball matches today when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('volleyball tournament results when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    # ==================================
+    # OTHER SPORTS
+    # ==================================
+
+    ('rugby fixtures today when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('handball matches today when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('badminton tournament schedule when:2d',
+     "en-US", "IN", "IN:en", "sports"),
+
+    ('table tennis tournament schedule when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('major sporting events today when:1d',
+     "en-US", "US", "US:en", "sports")
 ]
 
 
 # =====================================
-# UTILITIES
+# GENERAL UTILITIES
 # =====================================
 
 def valid_url(url):
+
     try:
         p = urlparse(url)
+
         return (
             p.scheme in ("http", "https")
             and bool(p.netloc)
         )
+
     except Exception:
         return False
 
 
 def clean_text(value):
+
     soup = BeautifulSoup(
         html.unescape(value or ""),
         "html.parser"
@@ -226,7 +394,8 @@ def normalize_title(title):
     }
 
     return set(
-        word for word in title.split()
+        word
+        for word in title.split()
         if word not in stop_words
         and len(word) > 2
     )
@@ -246,10 +415,15 @@ def is_similar(title, old_titles):
         if not previous:
             continue
 
-        intersection = len(current & previous)
-        union = len(current | previous)
+        intersection = len(
+            current & previous
+        )
 
-        if union == 0:
+        union = len(
+            current | previous
+        )
+
+        if not union:
             continue
 
         jaccard = intersection / union
@@ -268,6 +442,50 @@ def is_similar(title, old_titles):
     return False
 
 
+def canonical_url(url):
+
+    if not valid_url(url):
+        return ""
+
+    parsed = urlparse(url)
+
+    tracking = {
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "utm_content",
+        "utm_term",
+        "fbclid",
+        "gclid"
+    }
+
+    params = [
+        (k, v)
+        for k, v in parse_qsl(
+            parsed.query,
+            keep_blank_values=True
+        )
+        if k.lower() not in tracking
+    ]
+
+    query = urlencode(params)
+
+    path = parsed.path.rstrip("/") or "/"
+
+    return (
+        parsed.netloc.lower()
+        + path
+        + ("?" + query if query else "")
+    )
+
+
+def hash_value(value):
+
+    return hashlib.sha256(
+        str(value).encode("utf-8")
+    ).hexdigest()
+
+
 # =====================================
 # HISTORY
 # =====================================
@@ -277,24 +495,32 @@ def load_history():
     result = {
         "keys": [],
         "titles": [],
-        "rejected": []
+        "rejected": [],
+        "published_urls": [],
+        "event_keys": []
     }
 
     try:
+
         with open(
             HISTORY_FILE,
             encoding="utf-8"
         ) as f:
+
             old = json.load(f)
 
         if isinstance(old, list):
+
             result["keys"] = old
 
         elif isinstance(old, dict):
 
-            result["keys"] = old.get("keys", [])
-            result["titles"] = old.get("titles", [])
-            result["rejected"] = old.get("rejected", [])
+            for key in result:
+
+                value = old.get(key, [])
+
+                if isinstance(value, list):
+                    result[key] = value
 
     except (OSError, ValueError):
         pass
@@ -304,11 +530,25 @@ def load_history():
 
 def save_history(data):
 
-    result = {
-        "keys": data["keys"][-3000:],
-        "titles": data["titles"][-400:],
-        "rejected": data["rejected"][-3000:]
+    limits = {
+        "keys": 3000,
+        "titles": 1000,
+        "rejected": 3000,
+        "published_urls": 3000,
+        "event_keys": 3000
     }
+
+    result = {}
+
+    for key, limit in limits.items():
+
+        values = list(
+            dict.fromkeys(
+                data.get(key, [])
+            )
+        )
+
+        result[key] = values[-limit:]
 
     temp = HISTORY_FILE + ".tmp"
 
@@ -325,11 +565,14 @@ def save_history(data):
             indent=2
         )
 
-    os.replace(temp, HISTORY_FILE)
+    os.replace(
+        temp,
+        HISTORY_FILE
+    )
 
 
 # =====================================
-# RSS
+# RSS IMAGES
 # =====================================
 
 def rss_images(item):
@@ -347,12 +590,13 @@ def rss_images(item):
         ):
 
             url = element.attrib.get("url", "")
+
             mime = element.attrib.get("type", "")
 
-            if valid_url(url) and (
-                not mime or mime.startswith("image/")
-            ):
-                images.append(url)
+            if valid_url(url):
+
+                if not mime or mime.startswith("image/"):
+                    images.append(url)
 
     for child in item:
 
@@ -370,20 +614,29 @@ def rss_images(item):
                 if valid_url(url):
                     images.append(url)
 
-    return list(dict.fromkeys(images))
+    return list(
+        dict.fromkeys(images)
+    )
 
+
+# =====================================
+# COLLECT NEWS
+# =====================================
 
 def collect_news():
 
     articles = {}
+
     now = datetime.now(timezone.utc)
 
-    for query, hl, gl, ceid in SEARCHES:
+    for query, hl, gl, ceid, category in SEARCHES:
 
         url = (
             "https://news.google.com/rss/search"
             f"?q={quote(query)}"
-            f"&hl={hl}&gl={gl}&ceid={ceid}"
+            f"&hl={hl}"
+            f"&gl={gl}"
+            f"&ceid={ceid}"
         )
 
         try:
@@ -395,12 +648,15 @@ def collect_news():
 
             response.raise_for_status()
 
-            root = ET.fromstring(response.content)
+            root = ET.fromstring(
+                response.content
+            )
 
             entries = root.findall(".//item")
 
             log.info(
-                "RSS %s: %s articles",
+                "RSS %s %s: %s",
+                category,
                 hl,
                 len(entries)
             )
@@ -412,6 +668,7 @@ def collect_news():
                 for child in item:
 
                     name = child.tag.split("}")[-1]
+
                     values[name] = child.text or ""
 
                 title = clean_text(
@@ -429,12 +686,17 @@ def collect_news():
                 if not title or not valid_url(link):
                     continue
 
-                if not re.search(
-                    r"1\s*x\s*bet|1xbet",
-                    title + " " + desc,
-                    re.I
-                ):
-                    continue
+                # Company news must mention 1xBet.
+                # Sports news does not need that name.
+
+                if category == "company":
+
+                    if not re.search(
+                        r"1\s*x\s*bet|1xbet",
+                        title + " " + desc,
+                        re.I
+                    ):
+                        continue
 
                 try:
 
@@ -443,20 +705,30 @@ def collect_news():
                     )
 
                     if pub.tzinfo is None:
+
                         pub = pub.replace(
                             tzinfo=timezone.utc
                         )
 
-                    pub = pub.astimezone(timezone.utc)
+                    pub = pub.astimezone(
+                        timezone.utc
+                    )
 
                 except (TypeError, ValueError):
                     continue
 
-                if pub < now - timedelta(days=14):
-                    continue
-
                 if pub > now + timedelta(days=1):
                     continue
+
+                if category == "sports":
+
+                    if pub < now - timedelta(hours=48):
+                        continue
+
+                else:
+
+                    if pub < now - timedelta(days=14):
+                        continue
 
                 images = rss_images(item)
 
@@ -467,7 +739,8 @@ def collect_news():
                         "description": desc[:1500],
                         "link": link,
                         "date": pub,
-                        "images": images
+                        "images": images,
+                        "category": category
                     }
 
                 else:
@@ -539,7 +812,7 @@ def resolve_news_url(url):
 
 
 # =====================================
-# IMAGE FILTER
+# IMAGE VALIDATION
 # =====================================
 
 def bad_image(url):
@@ -570,7 +843,7 @@ def bad_image(url):
 
 
 # =====================================
-# PAGE IMAGE
+# PAGE IMAGES
 # =====================================
 
 def page_images(url):
@@ -696,7 +969,9 @@ def page_images(url):
             str(e)[:150]
         )
 
-    return list(dict.fromkeys(images))
+    return list(
+        dict.fromkeys(images)
+    )
 
 
 # =====================================
@@ -847,50 +1122,114 @@ def get_article_photo(article):
 
 
 # =====================================
-# GEMINI
+# GEMINI PROMPT
 # =====================================
 
 PROMPT = """
-You are a cautious professional news editor.
+You are a professional Persian news editor.
 
-Review the supplied news items about 1xBet.
+You review company news and sports news.
 
-Accept only factual company news:
+ACCEPT TWO CATEGORIES.
+
+CATEGORY 1: COMPANY
+
+Accept factual news involving 1xBet:
+
 - Sponsorships
 - Partnerships
-- Company announcements
 - Charity activities
 - Awards
-- Company launches
+- Company announcements
+- Important company developments
 
-Reject:
-- Betting tips
-- Predictions
-- Odds
-- Freebets
-- Promotional offers
-- Affiliate advertisements
-- How-to articles
-- Unsupported claims
+CATEGORY 2: SPORTS
 
-Translate accepted items into natural Persian.
+Accept factual professional sports news:
 
-Write 2-4 informative sentences.
+- Confirmed matches scheduled for today
+- Confirmed upcoming matches
+- Official match schedules
+- Confirmed match results
+- Major tournament announcements
+- Important sporting events
 
-Never invent facts, names, dates or quotes.
+Sports may include football, basketball,
+tennis, boxing, MMA, Formula 1, cricket,
+volleyball, hockey, rugby and other sports.
 
-Keep the brand exactly "1xBet".
+IMPORTANT RULES:
 
-Return ONLY a JSON array.
+1. Never invent a match, date, time or result.
 
-Each object must contain:
-i, skip, dup, title, text, reason
+2. Only use facts supported by the input.
+
+3. For upcoming matches, clearly state
+that the match has not yet taken place.
+
+4. For completed matches, report a result
+only when confirmed in the source.
+
+5. Reject predictions, odds, betting tips,
+freebets and affiliate advertisements.
+
+6. Reject vague or unsupported stories.
+
+7. Avoid duplicates about the same event.
+
+8. Translate accepted news into natural Persian.
+
+9. Write a short Persian headline.
+
+10. Write 2-4 informative Persian sentences.
+
+11. Preserve team and athlete names accurately.
+
+12. Never insert 1xBet into unrelated sports news.
+
+13. Never invent quotations or statistics.
+
+14. For sports events, require a clearly
+identifiable event and a supported date.
+
+15. Return ONLY a JSON array.
+
+Every object must contain:
+
+i
+skip
+dup
+title
+text
+reason
+event_key
+
+event_key rules:
+
+For sports:
+Create a stable lowercase identifier using
+sport, competition, participants and event date.
+
+For company:
+Create a stable lowercase identifier using
+the company and the specific announcement.
+
+Use the same event_key for multiple reports
+about the same underlying event.
+
+Do not include publisher names in event_key.
+
+If information is insufficient, set skip=true.
 
 Use JSON booleans for skip and dup.
 
-If information is insufficient, skip the item.
+Do not provide gambling recommendations.
 """
 
+
+# =====================================
+# GEMINI
+# =====================================
 
 def gemini(items):
 
@@ -942,10 +1281,12 @@ def gemini(items):
                 )
 
                 if not response.ok:
+
                     log.warning(
                         "GEMINI ERROR: %s",
                         response.text[:200]
                     )
+
                     continue
 
                 text = response.json()[
@@ -977,17 +1318,22 @@ def gemini(items):
 
 
 # =====================================
-# TELEGRAM
+# TELEGRAM CAPTION
 # =====================================
 
-def build_caption(title, body, source):
+def build_caption(title, body, source, category):
 
-    header = "📰 " + title.strip()
+    if category == "sports":
+        header = "🏆 " + title.strip()
+        hashtag = "#اخبار_ورزشی"
+    else:
+        header = "📰 " + title.strip()
+        hashtag = "#1xBet #اخبار"
 
     footer = (
         "\n\n📰 منبع: " + source
         + "\n\n🔞 فقط برای افراد ۱۸ سال به بالا و در مناطق مجاز."
-        + "\n#1xBet #اخبار"
+        + "\n" + hashtag
     )
 
     available = (
@@ -1013,12 +1359,17 @@ def build_caption(title, body, source):
     return header + "\n\n" + body + footer
 
 
-def send_post(photo, title, body, source):
+# =====================================
+# SEND TELEGRAM
+# =====================================
+
+def send_post(photo, title, body, source, category):
 
     caption = build_caption(
         title,
         body,
-        source
+        source,
+        category
     )
 
     keyboard = {
@@ -1088,7 +1439,7 @@ def send_post(photo, title, body, source):
 def main():
 
     log.info(
-        "START: 1XBET PERSIAN NEWS BOT"
+        "START: PERSIAN COMPANY AND SPORTS NEWS BOT"
     )
 
     if not GEMINI_KEY:
@@ -1103,15 +1454,29 @@ def main():
 
     candidates = []
 
-    published_keys = set(history["keys"])
-    rejected_keys = set(history["rejected"])
+    published_keys = set(
+        history["keys"]
+    )
+
+    rejected_keys = set(
+        history["rejected"]
+    )
+
+    published_urls = set(
+        history["published_urls"]
+    )
 
     for article in articles:
 
-        if article["link"] in published_keys:
+        link = article["link"]
+
+        if link in published_keys:
             continue
 
-        if article["link"] in rejected_keys:
+        if link in rejected_keys:
+            continue
+
+        if canonical_url(link) in published_urls:
             continue
 
         if is_similar(
@@ -1122,7 +1487,24 @@ def main():
 
         candidates.append(article)
 
-    candidates = candidates[:MAX_CANDIDATES]
+    # Prioritize company news, then recent sports news.
+    # Keep chronological order inside each category.
+
+    company_candidates = [
+        a for a in candidates
+        if a["category"] == "company"
+    ]
+
+    sports_candidates = [
+        a for a in candidates
+        if a["category"] == "sports"
+    ]
+
+    # Reserve room for both categories.
+    candidates = (
+        company_candidates[:15]
+        + sports_candidates[:25]
+    )[:MAX_CANDIDATES]
 
     log.info(
         "NEW CANDIDATES: %s",
@@ -1134,14 +1516,17 @@ def main():
         log.info("NO NEW NEWS")
         return
 
-    items = [
-        {
+    items = []
+
+    for i, article in enumerate(candidates):
+
+        items.append({
             "i": i,
+            "category": article["category"],
             "title": article["title"],
-            "summary": article["description"]
-        }
-        for i, article in enumerate(candidates)
-    ]
+            "summary": article["description"],
+            "published_at": article["date"].isoformat()
+        })
 
     result = gemini(items)
 
@@ -1161,6 +1546,10 @@ def main():
     rejected = 0
     no_photo = 0
 
+    used_event_keys = set(
+        history["event_keys"]
+    )
+
     for i, article in enumerate(candidates):
 
         item = translated.get(i)
@@ -1168,12 +1557,16 @@ def main():
         if not item:
             continue
 
+        reason = str(
+            item.get("reason", "")
+        )
+
         log.info(
             "GEMINI DECISION %s: skip=%s dup=%s reason=%s",
             i,
             item.get("skip"),
             item.get("dup"),
-            str(item.get("reason", ""))[:150]
+            reason[:150]
         )
 
         if item.get("skip") or item.get("dup"):
@@ -1196,6 +1589,10 @@ def main():
             item.get("text") or ""
         ).strip()
 
+        event_key = str(
+            item.get("event_key") or ""
+        ).strip().lower()
+
         if len(title) < 10 or len(body) < 50:
 
             rejected += 1
@@ -1205,6 +1602,37 @@ def main():
             title,
             history["titles"]
         ):
+
+            log.info(
+                "SKIPPED SIMILAR TITLE: %s",
+                title
+            )
+
+            rejected += 1
+            continue
+
+        # Require an event identifier for sports.
+        if article["category"] == "sports" and not event_key:
+
+            log.warning(
+                "SPORTS EVENT WITHOUT EVENT KEY"
+            )
+
+            rejected += 1
+            continue
+
+        event_hash = (
+            hash_value(event_key)
+            if event_key
+            else ""
+        )
+
+        if event_hash and event_hash in used_event_keys:
+
+            log.info(
+                "SKIPPED DUPLICATE EVENT: %s",
+                event_key
+            )
 
             rejected += 1
             continue
@@ -1220,12 +1648,26 @@ def main():
 
         source = real_url or article["link"]
 
+        canonical_source = canonical_url(
+            source
+        )
+
+        if canonical_source in published_urls:
+
+            log.info(
+                "SKIPPED DUPLICATE SOURCE"
+            )
+
+            rejected += 1
+            continue
+
         try:
 
             preview = build_caption(
                 title,
                 body,
-                source
+                source,
+                article["category"]
             )
 
         except ValueError:
@@ -1244,12 +1686,15 @@ def main():
 
             break
 
-        if send_post(
+        success = send_post(
             photo,
             title,
             body,
-            source
-        ):
+            source,
+            article["category"]
+        )
+
+        if success:
 
             history["keys"].append(
                 article["link"]
@@ -1259,9 +1704,31 @@ def main():
                 title
             )
 
+            history["published_urls"].append(
+                canonical_source
+            )
+
+            if event_hash:
+
+                history["event_keys"].append(
+                    event_hash
+                )
+
+                used_event_keys.add(
+                    event_hash
+                )
+
+            published_urls.add(
+                canonical_source
+            )
+
             save_history(history)
 
             posted += 1
+
+            log.info(
+                "SUCCESSFULLY PUBLISHED"
+            )
 
             if posted >= MAX_POSTS:
                 break
