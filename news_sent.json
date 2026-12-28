@@ -475,7 +475,8 @@
     "https://news.google.com/rss/articles/CBMi-gFBVV95cUxNVHZYcFVNWE16TVgwcGlvc1ZpWTRrLXRzdjM0MlUyTHZZUlAtRldCVW5kaGp0V01nTVZpZ1dPYkQtMzFwYmRnc2ZUM0ljWjIzNERuRE9FRXJ5eWNIRWZYRG5COFk2M1dmWkNad0J3Y0dNMWNsVk1IY3JxSjhRZTAtSEVoeTIxb3d3eHRnT3Y2M1FfVElYZjl3Tl9pNzU0V0w5elYzR25hTC1oWnB3OEZQNTFSQzFlemJtOGZzZkRLNFF3RndiNUhqTnctY2s0SUJuLW8yc01hbE5Bb2FuZmptb3NBMUkyU0lUdEFKU0h5M21XU0FjN0NPS1dn?oc=5",
     "https://news.google.com/rss/articles/CBMie0FVX3lxTE9XU0FwVjEyMzgyMll3OXlJSmJDcVU0VzBlVFlxUXBZVFZCYlRBVmNsWHBrRU11R001aloxZl93YzYxYXVGNWdESHdWLXBhY09ya1loNnFGakhIUDdKczRseU1DSXZPMnJVek9XRmZIcUNSZEczN2FqYmd6QQ?oc=5",
     "https://news.google.com/rss/articles/CBMif0FVX3lxTE1ZY255dWtwR09zUHpqWUhwWkxMRm1lTnI5cHY1dXY0ekhWbnNJY0dJRmtHaFk5ZHZ4Wnd1Sy1hRXdPaTZ1NExQTnVORlE1ek16LV9NZFdpMWdGU0RCTU1sMFRDNWotbVZSY3c3cWRWZG83dk9GSm0xT3Z6eGlKaDg?oc=5",
-    "https://news.google.com/rss/articles/CBMiT0FVX3lxTE9xcHFQRzZJcFV5ZmpqTUhmdzN6NlFmZFpPOHJ0ZmtVZmhENV9mb1pKYlFhdjRSQUhxV19YWDhNR3FtTkZYaUh4ZnBqb0drU2c?oc=5"
+    "https://news.google.com/rss/articles/CBMiT0FVX3lxTE9xcHFQRzZJcFV5ZmpqTUhmdzN6NlFmZFpPOHJ0ZmtVZmhENV9mb1pKYlFhdjRSQUhxV19YWDhNR3FtTkZYaUh4ZnBqb0drU2c?oc=5",
+    "https://news.google.com/rss/articles/CBMiV0FVX3lxTE52QTNLRmo3ZkVJOU91XzJuMEpRVjdOWVBhLVBNT0FwVzZDVlAzblRCU0JRT1pyYm1rYzc2Z0VUMGVZVTRpUzRjREV4MnlxNWtHb0F0UHpFQQ?oc=5"
   ],
   "titles": [
     "شکست فولاد سیرجان مقابل زاویرچه",
@@ -587,7 +588,8 @@
     "پ پیروزی منچستر یونایتد مقابل ناتینگهام فارست",
     "تمدید مهلت تحقیقات پرونده وان ایکس بت",
     "پیش‌نمایش دیدار کریستال پالاس و آرسنال",
-    "شکست راکتس مقابل تاندر در ان‌بی‌ای"
+    "شکست راکتس مقابل تاندر در ان‌بی‌ای",
+    "انتقال قرضی ویکتور مینگو"
   ],
   "rejected": [
     "https://news.google.com/rss/articles/CBMidEFVX3lxTE0zS2p1MVQ2c0psR3Vnb3JzcGlEMVNqeVNRZDlZMjVyWTJqS0duV29JVUlPamllOFZDVDgyclh5M0pzUXZyMmtQaHBJRXdZTFZ4dkMxVm15Wl9SeFg0dGwxS0ZvU2hONXkxNzRTU0ltWWZ5dEdC?oc=5",
@@ -893,7 +895,10 @@
     "https://news.google.com/rss/articles/CBMijwFBVV95cUxPS3ppaTZHMHBxb05TbHk1d05ldjZsemlITmlxR1VjWXpmSFRpd1J0dzFya0J6SmdwZVdwd2Rsdk1wakZpMVpmQ01fQllkWnZXMFVYZjQxVEdhZ3c2X0RiZXZlbmFXNGttdTlqQ3E5V3JZeXhKcmZuN2E3SUZzdldEaDQ1cGZZOThJMUktcjRmVQ?oc=5",
     "https://news.google.com/rss/articles/CBMikwFBVV95cUxOM3dOQ2NlNUoxd2o4YTdaMnhOcnJjWk1la3BKOFctMG5OSXh6eFJzRllPUFZieUhjRHByZmRRSXVSYTFBVnlVeG13ZmRwNTBINVpZaWpvWHFfMmEtU3dEWVFGYUIzSVZtY1pobkdIQm5fR2lUTHRKWWk0RVIwa194Z0N0RlZxeFJaVUIzci1CWWkwYmc?oc=5",
     "https://news.google.com/rss/articles/CBMimgFBVV95cUxOLWRLZ3djTjJMM0kyOE9LTThESDR0Z19RS21SNTVoYXFjLUtqaUotS25vNkNpSzZWM3ZOUVp4LWg0LU8ya0ZBQ2VScElTWGUzSGtLLUIxUU1TTDdhNTZBNmJLOFFpNGJjZ1B4bUJSb2RiR0tSUWpxSWtkVU5vcDBZd0d6c3prcUh5RVhWaHdXRk8yN0FCTUZhMnlB?oc=5",
-    "https://news.google.com/rss/articles/CBMiigJBVV95cUxNWlhSS0VxWU5rNV9UZmR1TmNtZmtYMTlKTjVaYTBkUnVqNXZSX1FjV3pXUkNTX2NZLXIxUFJfcmhHY3l4UXh3WVRybmoyUUdaS1VVandpOU9wTkFqVXZHYmExalU2SG9xLWp0MnBtSDJMdmZNUG45dm84cDNmUEZkcHNGZWc3YjMyNlNoWU9JV2ZHeC1GRTBjLXpIZlRmLXN0eHNmYXpDYTZ2TmtlTlRrZzFjVkVMWEFFWEdTSFhBN21VbWNPbmg2cUJ2SDFpTF82VEpGdlRLSGtfRnowY3ZZZm0zNWw4WnFoY3pVQlBoZFJpQUUwbEc2SldGSnhwZG1Td3V0amdmZFFnZw?oc=5"
+    "https://news.google.com/rss/articles/CBMiigJBVV95cUxNWlhSS0VxWU5rNV9UZmR1TmNtZmtYMTlKTjVaYTBkUnVqNXZSX1FjV3pXUkNTX2NZLXIxUFJfcmhHY3l4UXh3WVRybmoyUUdaS1VVandpOU9wTkFqVXZHYmExalU2SG9xLWp0MnBtSDJMdmZNUG45dm84cDNmUEZkcHNGZWc3YjMyNlNoWU9JV2ZHeC1GRTBjLXpIZlRmLXN0eHNmYXpDYTZ2TmtlTlRrZzFjVkVMWEFFWEdTSFhBN21VbWNPbmg2cUJ2SDFpTF82VEpGdlRLSGtfRnowY3ZZZm0zNWw4WnFoY3pVQlBoZFJpQUUwbEc2SldGSnhwZG1Td3V0amdmZFFnZw?oc=5",
+    "https://news.google.com/rss/articles/CBMifEFVX3lxTE5hY0RBdnJnTldIOF9kZ05VUFhySi1FZmttZzBQNGxxb1RYY09sdHVBbzQ3dnVPTkpSRGNvYXhhRENxT0pWZlNUdFl6QUQ1OTlUc1RmTFJLNWJiUHgxbDkxT3EwZzRUWHFJYTIwMkZ6MWJzQTFnNzRNOW1kczg?oc=5",
+    "https://news.google.com/rss/articles/CBMiV0FVX3lxTE5MRkRJeTJ2b3RaRjNOQ0M2LWxlSHJfWmRBanhURFVmVEJuVk9GRldINGV3ZzVRbE1ITVcteGxxclBFQXN6R1gwdkljQkMyNzhsMTJ0NEdYVQ?oc=5",
+    "https://news.google.com/rss/articles/CBMivwFBVV95cUxPaFdPVENhamVsM1BBUEY4YkIySUI2VEk4SWRwOWZCU2ZTaDdVQjdUaVc4UnUwWGthdG9pbEVtcUgwalBXUmlfV0RrSDBRaUJDaFlHeWFtbmpLMExKamdKWXFaNUtEbS1qN2JVcDBiMGFIT1JaV0NZRVNjMzd0dS1FaUhtZVJUOGo5XzdTRGlxSVdRSnRldEZsOW5lT2ZYYk5VVHBmRWlaM3lFeFlCSnhfSDZnNmhMOWw5bTRHX0dWRdIBxAFBVV95cUxPa0N3SlQxWHpic0l1ZjQ1a2FnZnhyVlVoUzFKSzhPRTF2a3RsYWQza1p4YkVOc05KU2YxU0JLUDYtODh0dUJUenV0clh4UHhnUFhCVlduOHR3c00xM2NqVkp5ZzlfNlVwVDl6UVlHWHpfblJzeTBlTVJZeXlUMXRLNzVMMU1nQWxwYWVISEZjNVA1R0Zwak9mUDFqUm5jV01KekZRNUYtcWE2ekNwRWlSMWx5NU1TSXNkd2VJUGtmMlNCZjMy?oc=5"
   ],
   "published_urls": [
     "www.skysports.com/football/news/13627235/west-ham-1-1-norwich-anthony-musaba-strikes-to-earn-point-for-canaries",
@@ -920,7 +925,8 @@
     "www.skysports.com/football/news/13626810/man-utd-2-0-nottingham-forest-marcus-rashford-comes-to-mauricio-pochettinos-aid-as-united-move-out-of-relegation-zone",
     "techpana.com/en/1x-bat-scam-detention-extended-for-6-more-days",
     "www.arsenal.com/news/preview-crystal-palace-v-arsenal-aCR755K7hsl8",
-    "m.dongqiudi.com/en/news/536243"
+    "m.dongqiudi.com/en/news/536243",
+    "m.dongqiudi.com/en/article/100108449"
   ],
   "event_keys": [
     "70d485c0973bbcb9d12d7f6de885b12a4b626d1911cba8c9feaa9fe1bc05c774",
@@ -947,6 +953,7 @@
     "ea60e135e51e15cf3e4533e54f3c1e08871dcd65da39d415fa1805cc8e9759e3",
     "4d8b3f20be58544b0941b2bf9cf7242c76a0733023d9f3c6c519b5b27623da2b",
     "42f8e27a06eecda872ee4353b630ed7612d6e3b7ae5868fa8e1444e12329d721",
-    "d0c2c13cf7909ef93d3967c1e4e19055113954479b3899dcdfe8ea711ed02715"
+    "d0c2c13cf7909ef93d3967c1e4e19055113954479b3899dcdfe8ea711ed02715",
+    "428b69365379f435318adff9a2406f4b8168558e9b24d67f7caa7efcf8866f20"
   ]
 }
