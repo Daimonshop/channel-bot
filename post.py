@@ -1217,7 +1217,7 @@ def build_caption(title, body, source, category):
 
     footer = (
         source_line
-        + "\n\n🔞 فقط برای افراد ۱۸ سال به بالا و در مناطق مجاز."
+        + "\n\n👇  ثبت نام و شرطبندی در یک کمپانی بین المللی   ."
         + "\n" + hashtag
     )
 
