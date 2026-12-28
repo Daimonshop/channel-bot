@@ -14,8 +14,7 @@ from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import (
-    quote, urljoin, urlparse,
-    parse_qsl, urlencode
+    quote, urljoin, urlparse, parse_qsl, urlencode
 )
 
 from PIL import Image, ImageOps
@@ -24,7 +23,7 @@ from googlenewsdecoder import gnewsdecoder
 
 
 # =====================================
-# CONFIG
+# CONFIGURATION
 # =====================================
 
 logging.basicConfig(
@@ -56,7 +55,7 @@ IRAN_TIME = timezone(
 )
 
 MAX_POSTS = 1
-MAX_CANDIDATES = 40
+MAX_CANDIDATES = 45
 
 MODELS = [
     "gemini-3.5-flash-lite",
@@ -73,14 +72,8 @@ SESSION.headers.update(HEADERS)
 
 
 # =====================================
-# EMBEDDED 1XBET WATERMARK
+# EMBEDDED 1XBET LOGO
 # =====================================
-
-# Compact representation of the supplied logo.
-# Each pixel is encoded using two bits:
-# 0 = transparent
-# 1 = white
-# 2 = blue
 
 LOGO_WIDTH = 180
 LOGO_HEIGHT = 56
@@ -98,9 +91,7 @@ def load_embedded_logo():
     expected = LOGO_WIDTH * LOGO_HEIGHT // 4
 
     if len(raw) != expected:
-        raise ValueError("Invalid embedded logo data")
-
-    pixels = []
+        raise ValueError("Invalid embedded logo")
 
     colors = {
         0: (0, 0, 0, 0),
@@ -108,6 +99,8 @@ def load_embedded_logo():
         2: (20, 155, 240, 255),
         3: (20, 155, 240, 255)
     }
+
+    pixels = []
 
     for byte in raw:
         for shift in (0, 2, 4, 6):
@@ -135,13 +128,8 @@ def add_watermark(photo):
 
         width, height = background.size
 
-        target_width = max(
-            90,
-            int(width * 0.23)
-        )
-
         target_width = min(
-            target_width,
+            max(90, int(width * 0.23)),
             int(width * 0.35)
         )
 
@@ -199,11 +187,16 @@ def add_watermark(photo):
 # NEWS SOURCES
 # =====================================
 
-# query, language, country, edition, category
+# Categories:
+# company = 1xBet company news
+# sports = professional sports news
+# funny = real, light-hearted sports stories
 
 SEARCHES = [
 
-    # COMPANY
+    # ==================================
+    # COMPANY NEWS
+    # ==================================
 
     ('"1xBet" when:14d',
      "en-US", "US", "US:en", "company"),
@@ -290,7 +283,9 @@ SEARCHES = [
     ('"1xBet" partenariat when:14d',
      "fr", "FR", "FR:fr", "company"),
 
+    # ==================================
     # FOOTBALL
+    # ==================================
 
     ('football fixtures today when:2d',
      "en-US", "GB", "GB:en", "sports"),
@@ -328,7 +323,9 @@ SEARCHES = [
     ('site:bbc.com/sport/football fixtures when:2d',
      "en-US", "GB", "GB:en", "sports"),
 
+    # ==================================
     # BASKETBALL
+    # ==================================
 
     ('NBA games today when:2d',
      "en-US", "US", "US:en", "sports"),
@@ -345,7 +342,9 @@ SEARCHES = [
     ('FIBA basketball tournament when:2d',
      "en-US", "US", "US:en", "sports"),
 
+    # ==================================
     # TENNIS
+    # ==================================
 
     ('ATP tennis schedule today when:2d',
      "en-US", "US", "US:en", "sports"),
@@ -359,7 +358,9 @@ SEARCHES = [
     ('Grand Slam tennis schedule when:2d',
      "en-US", "US", "US:en", "sports"),
 
+    # ==================================
     # BOXING AND MMA
+    # ==================================
 
     ('UFC fight card when:3d',
      "en-US", "US", "US:en", "sports"),
@@ -376,7 +377,9 @@ SEARCHES = [
     ('boxing fight results when:1d',
      "en-US", "US", "US:en", "sports"),
 
+    # ==================================
     # FORMULA 1
+    # ==================================
 
     ('Formula 1 race weekend when:3d',
      "en-US", "GB", "GB:en", "sports"),
@@ -387,7 +390,9 @@ SEARCHES = [
     ('Formula 1 Grand Prix schedule when:3d',
      "en-US", "GB", "GB:en", "sports"),
 
+    # ==================================
     # CRICKET
+    # ==================================
 
     ('cricket matches today when:2d',
      "en-US", "IN", "IN:en", "sports"),
@@ -398,7 +403,9 @@ SEARCHES = [
     ('international cricket fixtures when:2d',
      "en-US", "IN", "IN:en", "sports"),
 
+    # ==================================
     # HOCKEY
+    # ==================================
 
     ('NHL games today when:2d',
      "en-US", "US", "US:en", "sports"),
@@ -409,15 +416,15 @@ SEARCHES = [
     ('ice hockey tournament schedule when:2d',
      "en-US", "US", "US:en", "sports"),
 
-    # VOLLEYBALL
+    # ==================================
+    # VOLLEYBALL AND OTHER SPORTS
+    # ==================================
 
     ('volleyball matches today when:2d',
      "en-US", "US", "US:en", "sports"),
 
     ('volleyball tournament results when:2d',
      "en-US", "US", "US:en", "sports"),
-
-    # OTHER SPORTS
 
     ('rugby fixtures today when:2d',
      "en-US", "GB", "GB:en", "sports"),
@@ -432,18 +439,86 @@ SEARCHES = [
      "en-US", "US", "US:en", "sports"),
 
     ('major sporting events today when:1d',
-     "en-US", "US", "US:en", "sports")
+     "en-US", "US", "US:en", "sports"),
+
+    # ==================================
+    # FUNNY SPORTS NEWS
+    # ==================================
+
+    ('funny sports moments when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('hilarious sports moments when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('funny football moments when:3d',
+     "en-US", "GB", "GB:en", "funny"),
+
+    ('funny NBA moments when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('sports bloopers when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('sports mascot funny incident when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('funny athlete interview when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('lighthearted sports news when:3d',
+     "en-US", "GB", "GB:en", "funny"),
+
+    ('unusual funny sports story when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    # SPORTS HUMOR SOURCES
+
+    ('site:sports.yahoo.com funny sports when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('site:espn.com sports funny moments when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('site:skysports.com funny sports when:3d',
+     "en-US", "GB", "GB:en", "funny"),
+
+    ('site:bbc.com/sport funny when:3d',
+     "en-US", "GB", "GB:en", "funny"),
+
+    ('site:cracked.com/humor-sports.html when:7d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('site:sportstiger.com funny sporting moments when:7d',
+     "en-US", "IN", "IN:en", "funny"),
+
+    # MULTILINGUAL FUNNY SPORTS
+
+    ('momentos divertidos fútbol when:3d',
+     "es", "ES", "ES:es", "funny"),
+
+    ('momentos engraçados futebol when:3d',
+     "pt-BR", "BR", "BR:pt", "funny"),
+
+    ('moments drôles football when:3d',
+     "fr", "FR", "FR:fr", "funny"),
+
+    ('смешные моменты спорт when:3d',
+     "ru", "RU", "RU:ru", "funny")
 ]
 
 
 # =====================================
-# UTILITIES
+# GENERAL UTILITIES
 # =====================================
 
 def valid_url(url):
     try:
         p = urlparse(url)
-        return p.scheme in ("http", "https") and bool(p.netloc)
+        return (
+            p.scheme in ("http", "https")
+            and bool(p.netloc)
+        )
     except Exception:
         return False
 
@@ -453,8 +528,11 @@ def clean_text(value):
         html.unescape(value or ""),
         "html.parser"
     )
+
     return re.sub(
-        r"\s+", " ", soup.get_text(" ")
+        r"\s+",
+        " ",
+        soup.get_text(" ")
     ).strip()
 
 
@@ -468,7 +546,11 @@ def normalize_title(title):
         flags=re.I
     )
 
-    title = re.sub(r"[^\w\s]", " ", title)
+    title = re.sub(
+        r"[^\w\s]",
+        " ",
+        title
+    )
 
     stop = {
         "شرکت", "خبر", "اعلام", "کرد",
@@ -615,7 +697,7 @@ def save_history(data):
 
 
 # =====================================
-# RSS
+# RSS IMAGES
 # =====================================
 
 def rss_images(item):
@@ -647,6 +729,10 @@ def rss_images(item):
 
     return list(dict.fromkeys(images))
 
+
+# =====================================
+# COLLECT NEWS
+# =====================================
 
 def collect_news():
     articles = {}
@@ -714,6 +800,11 @@ def collect_news():
                 if category == "sports":
                     if pub < now - timedelta(hours=48):
                         continue
+
+                elif category == "funny":
+                    if pub < now - timedelta(days=3):
+                        continue
+
                 else:
                     if pub < now - timedelta(days=14):
                         continue
@@ -1049,7 +1140,10 @@ def get_article_photo(article):
 PROMPT = """
 You are a professional Persian news editor.
 
-Review company news and professional sports news.
+Review company news, sports news,
+and real light-hearted sports stories.
+
+ACCEPT THREE CATEGORIES:
 
 CATEGORY 1: COMPANY
 
@@ -1071,43 +1165,87 @@ Accept factual professional sports news:
 - Major tournament announcements
 - Important sporting events
 
-Sports include football, basketball, tennis,
-boxing, MMA, Formula 1, cricket, volleyball,
-hockey, rugby and other professional sports.
+CATEGORY 3: FUNNY SPORTS
 
-RULES:
+Accept real, light-hearted sports stories:
+- Funny moments during matches
+- Unusual but verified sporting incidents
+- Harmless and amusing athlete reactions
+- Funny mascot moments
+- Unexpected and amusing sporting situations
+- Light-hearted moments involving fans
+- Verified sports bloopers
+
+FUNNY SPORTS RULES:
+
+1. The event must be real and supported by the source.
+
+2. Do not invent jokes, quotations or incidents.
+
+3. Do not present satire as factual news.
+
+4. Avoid humiliating athletes or fans.
+
+5. Avoid cruel jokes, injuries, tragedies,
+   discrimination or personal attacks.
+
+6. Use warm, clever and natural Persian humor.
+
+7. Do not exaggerate beyond the source.
+
+8. Prefer a genuinely amusing story over
+   forced jokes or childish language.
+
+GENERAL RULES:
 
 1. Never invent a match, date, time or result.
+
 2. Only use facts supported by the input.
+
 3. Clearly distinguish upcoming and completed matches.
+
 4. Report results only when confirmed.
+
 5. Reject predictions, odds, betting tips,
    freebets and affiliate advertisements.
+
 6. Reject vague or unsupported stories.
+
 7. Avoid duplicates about the same event.
-8. Translate accepted news into natural Persian.
-9. Write a short Persian headline.
-10. Write 2-4 informative Persian sentences.
-11. Preserve team and athlete names accurately.
-12. Never insert 1xBet into unrelated sports news.
-13. Never invent quotations or statistics.
-14. For sports events, require a supported date.
-15. Return ONLY a JSON array.
+
+8. Write a short Persian headline.
+
+9. Write 2-4 informative Persian sentences.
+
+10. Preserve names accurately.
+
+11. Never insert 1xBet into unrelated sports news.
+
+12. Never invent quotations or statistics.
+
+13. For sports events, require a supported date.
+
+14. Return ONLY a JSON array.
 
 Every object must contain:
 i, skip, dup, title, text, reason, event_key
 
-For sports event_key:
-Use sport, competition, participants and event date.
+For sports and funny event_key:
+Use sport, competition, participants,
+incident or event, and event date.
 
 For company event_key:
 Use company and specific announcement.
 
-Use the same event_key for reports about the same event.
+Use the same event_key for reports
+about the same underlying event.
+
 Do not include publisher names in event_key.
 
 If information is insufficient, set skip=true.
+
 Use JSON booleans for skip and dup.
+
 Do not provide gambling recommendations.
 """
 
@@ -1204,20 +1342,21 @@ def build_caption(title, body, source, category):
     if category == "sports":
         header = "🏆 " + title.strip()
         hashtag = "#اخبار_ورزشی"
+        source_line = ""
 
-        # Sports news: no source line.
+    elif category == "funny":
+        header = "😄 " + title.strip()
+        hashtag = "#طنز_ورزشی"
         source_line = ""
 
     else:
         header = "📰 " + title.strip()
         hashtag = "#1xBet #اخبار"
-
-        # Company news: show source.
         source_line = "\n\n📰 منبع: " + source
 
     footer = (
         source_line
-        + "\n\n👇  ثبت نام و شرطبندی در یک کمپانی بین المللی   ."
+        + "\n\n🎄 کریسمس با 1xBet 👇"
         + "\n" + hashtag
     )
 
@@ -1312,7 +1451,7 @@ def send_post(photo, title, body, source, category):
 
 def main():
     log.info(
-        "START: PERSIAN COMPANY AND SPORTS NEWS BOT"
+        "START: PERSIAN NEWS AND SPORTS HUMOR BOT"
     )
 
     if not GEMINI_KEY:
@@ -1321,7 +1460,6 @@ def main():
     if not DRY_RUN and (not TOKEN or not CHANNEL):
         raise RuntimeError("Missing Telegram credentials")
 
-    # Validate embedded logo before doing network work.
     load_embedded_logo()
 
     history = load_history()
@@ -1363,9 +1501,16 @@ def main():
         if a["category"] == "sports"
     ]
 
+    funny_candidates = [
+        a for a in candidates
+        if a["category"] == "funny"
+    ]
+
+    # Reserve space for all three categories.
     candidates = (
         company_candidates[:15]
-        + sports_candidates[:25]
+        + sports_candidates[:15]
+        + funny_candidates[:15]
     )[:MAX_CANDIDATES]
 
     log.info(
@@ -1460,12 +1605,13 @@ def main():
             rejected += 1
             continue
 
-        if article["category"] == "sports" and not event_key:
-            log.warning(
-                "SPORTS EVENT WITHOUT EVENT KEY"
-            )
-            rejected += 1
-            continue
+        if article["category"] in ("sports", "funny"):
+            if not event_key:
+                log.warning(
+                    "EVENT WITHOUT EVENT KEY"
+                )
+                rejected += 1
+                continue
 
         event_hash = (
             hash_value(event_key)
