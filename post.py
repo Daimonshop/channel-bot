@@ -5,13 +5,18 @@ import html
 import time
 import logging
 import hashlib
+import base64
+import zlib
 import requests
 import xml.etree.ElementTree as ET
 
 from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote, urljoin, urlparse, parse_qsl, urlencode
+from urllib.parse import (
+    quote, urljoin, urlparse,
+    parse_qsl, urlencode
+)
 
 from PIL import Image, ImageOps
 from bs4 import BeautifulSoup
@@ -68,17 +73,137 @@ SESSION.headers.update(HEADERS)
 
 
 # =====================================
-# NEWS SEARCHES
+# EMBEDDED 1XBET WATERMARK
 # =====================================
 
-# Each search contains:
+# Compact representation of the supplied logo.
+# Each pixel is encoded using two bits:
+# 0 = transparent
+# 1 = white
+# 2 = blue
+
+LOGO_WIDTH = 180
+LOGO_HEIGHT = 56
+
+LOGO_DATA = (
+    "c-r07!EUr55CC9i0~b#;Szf}Y;7`gO6L=rnr0-#RGCt)mGt9`UYkO(Zl!MFee#poSsMHU(jLogRw0?dp*ltRV)LXiRn^HdKP&Cl6iu-dMb2fBqUp}UVZ#|vhRB<lDvJ)csoo$bEL&|(Lll*gn%iItV<7JXLPjF=HFl4pi`H0KhP@GBlluVWz_dfZTj&A2U3Uh*Gt`4Kcr}VVgS2!_tb=ZvAE12?#Z7xe$b6pl2LpH={$Roa0>`EG;rd+VP!1Sbu>y>)gmIv%HWXHJF(D)p4$fIOHicY3ew79hcU*UnU-{Y>q98r#h;~w9pBX)^!uJKGya9^+?>@V?DajAHyQIuub3Srw{f)(L(!2NuJw|&iZbd5RWTA?+_S+;cf+HE+tn9i4eK2&JMsbbUMV>x3067q`W<m%3`laSZ0JW+QnXTn&Xv>a0VEnZrT<tcb~T67zZe7evP_Vx^`iVf{+I`0IJPcUr~9AXZ&zv8jQlnxBW%=<cOajNHjO}U%*6-ro&j^8M`J@}i#K48P$aewa9`{DruZ^Jh(wF@kLXll3_*Qr0&3~eA~jMfG~!G-k>^nI`pz187v{=Ht}J7_(;DjTB-DTH(tg%9ieL$=n&u(o6`aZ;dPLR|HbVz}Ec?hL^M7YFy^Y_j?rYoa~CFHF^ciwmUD"
+)
+
+
+def load_embedded_logo():
+    raw = zlib.decompress(
+        base64.b85decode(LOGO_DATA.encode("ascii"))
+    )
+
+    expected = LOGO_WIDTH * LOGO_HEIGHT // 4
+
+    if len(raw) != expected:
+        raise ValueError("Invalid embedded logo data")
+
+    pixels = []
+
+    colors = {
+        0: (0, 0, 0, 0),
+        1: (255, 255, 255, 255),
+        2: (20, 155, 240, 255),
+        3: (20, 155, 240, 255)
+    }
+
+    for byte in raw:
+        for shift in (0, 2, 4, 6):
+            value = (byte >> shift) & 3
+            pixels.append(colors[value])
+
+    logo = Image.new(
+        "RGBA",
+        (LOGO_WIDTH, LOGO_HEIGHT)
+    )
+
+    logo.putdata(pixels)
+
+    return logo
+
+
+def add_watermark(photo):
+    try:
+        photo.seek(0)
+
+        with Image.open(photo) as original:
+            background = original.convert("RGBA")
+
+        logo = load_embedded_logo()
+
+        width, height = background.size
+
+        target_width = max(
+            90,
+            int(width * 0.23)
+        )
+
+        target_width = min(
+            target_width,
+            int(width * 0.35)
+        )
+
+        target_height = int(
+            target_width * logo.height / logo.width
+        )
+
+        max_height = int(height * 0.20)
+
+        if target_height > max_height:
+            target_height = max_height
+            target_width = int(
+                target_height * logo.width / logo.height
+            )
+
+        logo = logo.resize(
+            (target_width, target_height),
+            Image.Resampling.LANCZOS
+        )
+
+        margin = max(
+            10,
+            int(width * 0.025)
+        )
+
+        background.alpha_composite(
+            logo,
+            (margin, margin)
+        )
+
+        output = BytesIO()
+
+        background.convert("RGB").save(
+            output,
+            "JPEG",
+            quality=88,
+            optimize=True
+        )
+
+        output.seek(0)
+
+        log.info("1XBET WATERMARK ADDED")
+
+        return output
+
+    except Exception as e:
+        log.error(
+            "WATERMARK ERROR: %s",
+            str(e)[:150]
+        )
+        return None
+
+
+# =====================================
+# NEWS SOURCES
+# =====================================
+
 # query, language, country, edition, category
 
 SEARCHES = [
 
-    # ==================================
-    # 1XBET COMPANY NEWS
-    # ==================================
+    # COMPANY
 
     ('"1xBet" when:14d',
      "en-US", "US", "US:en", "company"),
@@ -98,9 +223,7 @@ SEARCHES = [
     ('"1xBet" award when:14d',
      "en-US", "US", "US:en", "company"),
 
-    # ==================================
-    # INDUSTRY SOURCES
-    # ==================================
+    # INDUSTRY
 
     ('site:yogonet.com "1xBet" when:14d',
      "en-US", "US", "US:en", "company"),
@@ -141,9 +264,7 @@ SEARCHES = [
     ('site:mynewsdesk.com "1xBet" when:14d',
      "en-US", "US", "US:en", "company"),
 
-    # ==================================
-    # MULTILINGUAL COMPANY NEWS
-    # ==================================
+    # MULTILINGUAL
 
     ('"1xBet" новости when:14d',
      "ru", "RU", "RU:ru", "company"),
@@ -169,9 +290,7 @@ SEARCHES = [
     ('"1xBet" partenariat when:14d',
      "fr", "FR", "FR:fr", "company"),
 
-    # ==================================
     # FOOTBALL
-    # ==================================
 
     ('football fixtures today when:2d',
      "en-US", "GB", "GB:en", "sports"),
@@ -209,9 +328,7 @@ SEARCHES = [
     ('site:bbc.com/sport/football fixtures when:2d',
      "en-US", "GB", "GB:en", "sports"),
 
-    # ==================================
     # BASKETBALL
-    # ==================================
 
     ('NBA games today when:2d',
      "en-US", "US", "US:en", "sports"),
@@ -228,9 +345,7 @@ SEARCHES = [
     ('FIBA basketball tournament when:2d',
      "en-US", "US", "US:en", "sports"),
 
-    # ==================================
     # TENNIS
-    # ==================================
 
     ('ATP tennis schedule today when:2d',
      "en-US", "US", "US:en", "sports"),
@@ -244,9 +359,7 @@ SEARCHES = [
     ('Grand Slam tennis schedule when:2d',
      "en-US", "US", "US:en", "sports"),
 
-    # ==================================
     # BOXING AND MMA
-    # ==================================
 
     ('UFC fight card when:3d',
      "en-US", "US", "US:en", "sports"),
@@ -263,9 +376,7 @@ SEARCHES = [
     ('boxing fight results when:1d',
      "en-US", "US", "US:en", "sports"),
 
-    # ==================================
     # FORMULA 1
-    # ==================================
 
     ('Formula 1 race weekend when:3d',
      "en-US", "GB", "GB:en", "sports"),
@@ -276,9 +387,7 @@ SEARCHES = [
     ('Formula 1 Grand Prix schedule when:3d',
      "en-US", "GB", "GB:en", "sports"),
 
-    # ==================================
     # CRICKET
-    # ==================================
 
     ('cricket matches today when:2d',
      "en-US", "IN", "IN:en", "sports"),
@@ -289,9 +398,7 @@ SEARCHES = [
     ('international cricket fixtures when:2d',
      "en-US", "IN", "IN:en", "sports"),
 
-    # ==================================
     # HOCKEY
-    # ==================================
 
     ('NHL games today when:2d',
      "en-US", "US", "US:en", "sports"),
@@ -302,9 +409,7 @@ SEARCHES = [
     ('ice hockey tournament schedule when:2d',
      "en-US", "US", "US:en", "sports"),
 
-    # ==================================
     # VOLLEYBALL
-    # ==================================
 
     ('volleyball matches today when:2d',
      "en-US", "US", "US:en", "sports"),
@@ -312,9 +417,7 @@ SEARCHES = [
     ('volleyball tournament results when:2d',
      "en-US", "US", "US:en", "sports"),
 
-    # ==================================
     # OTHER SPORTS
-    # ==================================
 
     ('rugby fixtures today when:2d',
      "en-US", "GB", "GB:en", "sports"),
@@ -334,39 +437,28 @@ SEARCHES = [
 
 
 # =====================================
-# GENERAL UTILITIES
+# UTILITIES
 # =====================================
 
 def valid_url(url):
-
     try:
         p = urlparse(url)
-
-        return (
-            p.scheme in ("http", "https")
-            and bool(p.netloc)
-        )
-
+        return p.scheme in ("http", "https") and bool(p.netloc)
     except Exception:
         return False
 
 
 def clean_text(value):
-
     soup = BeautifulSoup(
         html.unescape(value or ""),
         "html.parser"
     )
-
     return re.sub(
-        r"\s+",
-        " ",
-        soup.get_text(" ")
+        r"\s+", " ", soup.get_text(" ")
     ).strip()
 
 
 def normalize_title(title):
-
     title = str(title or "").lower()
 
     title = re.sub(
@@ -376,52 +468,37 @@ def normalize_title(title):
         flags=re.I
     )
 
-    title = re.sub(
-        r"[^\w\s]",
-        " ",
-        title
-    )
+    title = re.sub(r"[^\w\s]", " ", title)
 
-    stop_words = {
-        "شرکت", "خبر", "اعلام",
-        "کرد", "شد", "است",
-        "به", "از", "در",
-        "با", "و", "که",
-        "the", "and", "for",
-        "with", "has", "have",
-        "announces", "announced",
-        "news", "new"
+    stop = {
+        "شرکت", "خبر", "اعلام", "کرد",
+        "شد", "است", "به", "از",
+        "در", "با", "و", "که",
+        "the", "and", "for", "with",
+        "has", "have", "announces",
+        "announced", "news", "new"
     }
 
     return set(
-        word
-        for word in title.split()
-        if word not in stop_words
-        and len(word) > 2
+        word for word in title.split()
+        if word not in stop and len(word) > 2
     )
 
 
 def is_similar(title, old_titles):
-
     current = normalize_title(title)
 
     if not current:
         return True
 
-    for old_title in old_titles:
-
-        previous = normalize_title(old_title)
+    for old in old_titles:
+        previous = normalize_title(old)
 
         if not previous:
             continue
 
-        intersection = len(
-            current & previous
-        )
-
-        union = len(
-            current | previous
-        )
+        intersection = len(current & previous)
+        union = len(current | previous)
 
         if not union:
             continue
@@ -429,34 +506,25 @@ def is_similar(title, old_titles):
         jaccard = intersection / union
 
         containment = intersection / min(
-            len(current),
-            len(previous)
+            len(current), len(previous)
         )
 
-        if jaccard >= 0.55:
-            return True
-
-        if containment >= 0.80:
+        if jaccard >= 0.55 or containment >= 0.80:
             return True
 
     return False
 
 
 def canonical_url(url):
-
     if not valid_url(url):
         return ""
 
     parsed = urlparse(url)
 
     tracking = {
-        "utm_source",
-        "utm_medium",
-        "utm_campaign",
-        "utm_content",
-        "utm_term",
-        "fbclid",
-        "gclid"
+        "utm_source", "utm_medium",
+        "utm_campaign", "utm_content",
+        "utm_term", "fbclid", "gclid"
     }
 
     params = [
@@ -469,7 +537,6 @@ def canonical_url(url):
     ]
 
     query = urlencode(params)
-
     path = parsed.path.rstrip("/") or "/"
 
     return (
@@ -480,7 +547,6 @@ def canonical_url(url):
 
 
 def hash_value(value):
-
     return hashlib.sha256(
         str(value).encode("utf-8")
     ).hexdigest()
@@ -491,7 +557,6 @@ def hash_value(value):
 # =====================================
 
 def load_history():
-
     result = {
         "keys": [],
         "titles": [],
@@ -501,24 +566,15 @@ def load_history():
     }
 
     try:
-
-        with open(
-            HISTORY_FILE,
-            encoding="utf-8"
-        ) as f:
-
+        with open(HISTORY_FILE, encoding="utf-8") as f:
             old = json.load(f)
 
         if isinstance(old, list):
-
             result["keys"] = old
 
         elif isinstance(old, dict):
-
             for key in result:
-
                 value = old.get(key, [])
-
                 if isinstance(value, list):
                     result[key] = value
 
@@ -529,7 +585,6 @@ def load_history():
 
 
 def save_history(data):
-
     limits = {
         "keys": 3000,
         "titles": 1000,
@@ -541,23 +596,14 @@ def save_history(data):
     result = {}
 
     for key, limit in limits.items():
-
         values = list(
-            dict.fromkeys(
-                data.get(key, [])
-            )
+            dict.fromkeys(data.get(key, []))
         )
-
         result[key] = values[-limit:]
 
     temp = HISTORY_FILE + ".tmp"
 
-    with open(
-        temp,
-        "w",
-        encoding="utf-8"
-    ) as f:
-
+    with open(temp, "w", encoding="utf-8") as f:
         json.dump(
             result,
             f,
@@ -565,132 +611,81 @@ def save_history(data):
             indent=2
         )
 
-    os.replace(
-        temp,
-        HISTORY_FILE
-    )
+    os.replace(temp, HISTORY_FILE)
 
 
 # =====================================
-# RSS IMAGES
+# RSS
 # =====================================
 
 def rss_images(item):
-
     images = []
 
     for element in item.iter():
-
         tag = element.tag.split("}")[-1].lower()
 
-        if tag in (
-            "thumbnail",
-            "content",
-            "enclosure"
-        ):
-
+        if tag in ("thumbnail", "content", "enclosure"):
             url = element.attrib.get("url", "")
-
             mime = element.attrib.get("type", "")
 
-            if valid_url(url):
-
-                if not mime or mime.startswith("image/"):
-                    images.append(url)
+            if valid_url(url) and (
+                not mime or mime.startswith("image/")
+            ):
+                images.append(url)
 
     for child in item:
-
         if child.tag.split("}")[-1] == "description":
-
             soup = BeautifulSoup(
                 html.unescape(child.text or ""),
                 "html.parser"
             )
 
             for img in soup.find_all("img"):
-
                 url = img.get("src", "")
-
                 if valid_url(url):
                     images.append(url)
 
-    return list(
-        dict.fromkeys(images)
-    )
+    return list(dict.fromkeys(images))
 
-
-# =====================================
-# COLLECT NEWS
-# =====================================
 
 def collect_news():
-
     articles = {}
-
     now = datetime.now(timezone.utc)
 
     for query, hl, gl, ceid, category in SEARCHES:
-
         url = (
             "https://news.google.com/rss/search"
             f"?q={quote(query)}"
-            f"&hl={hl}"
-            f"&gl={gl}"
-            f"&ceid={ceid}"
+            f"&hl={hl}&gl={gl}&ceid={ceid}"
         )
 
         try:
-
-            response = SESSION.get(
-                url,
-                timeout=25
-            )
-
+            response = SESSION.get(url, timeout=25)
             response.raise_for_status()
 
-            root = ET.fromstring(
-                response.content
-            )
-
+            root = ET.fromstring(response.content)
             entries = root.findall(".//item")
 
             log.info(
                 "RSS %s %s: %s",
-                category,
-                hl,
-                len(entries)
+                category, hl, len(entries)
             )
 
             for item in entries:
-
                 values = {}
 
                 for child in item:
-
                     name = child.tag.split("}")[-1]
-
                     values[name] = child.text or ""
 
-                title = clean_text(
-                    values.get("title")
-                )
-
-                desc = clean_text(
-                    values.get("description")
-                )
-
-                link = values.get(
-                    "link", ""
-                ).strip()
+                title = clean_text(values.get("title"))
+                desc = clean_text(values.get("description"))
+                link = values.get("link", "").strip()
 
                 if not title or not valid_url(link):
                     continue
 
-                # Company news must mention 1xBet.
-                # Sports news does not need that name.
-
                 if category == "company":
-
                     if not re.search(
                         r"1\s*x\s*bet|1xbet",
                         title + " " + desc,
@@ -699,20 +694,16 @@ def collect_news():
                         continue
 
                 try:
-
                     pub = parsedate_to_datetime(
                         values.get("pubDate", "")
                     )
 
                     if pub.tzinfo is None:
-
                         pub = pub.replace(
                             tzinfo=timezone.utc
                         )
 
-                    pub = pub.astimezone(
-                        timezone.utc
-                    )
+                    pub = pub.astimezone(timezone.utc)
 
                 except (TypeError, ValueError):
                     continue
@@ -721,19 +712,15 @@ def collect_news():
                     continue
 
                 if category == "sports":
-
                     if pub < now - timedelta(hours=48):
                         continue
-
                 else:
-
                     if pub < now - timedelta(days=14):
                         continue
 
                 images = rss_images(item)
 
                 if link not in articles:
-
                     articles[link] = {
                         "title": title,
                         "description": desc[:1500],
@@ -742,19 +729,14 @@ def collect_news():
                         "images": images,
                         "category": category
                     }
-
                 else:
-
-                    old_images = articles[link]["images"]
-
                     articles[link]["images"] = list(
                         dict.fromkeys(
-                            old_images + images
+                            articles[link]["images"] + images
                         )
                     )
 
         except Exception as e:
-
             log.warning(
                 "RSS ERROR: %s",
                 str(e)[:150]
@@ -766,11 +748,7 @@ def collect_news():
         reverse=True
     )
 
-    log.info(
-        "TOTAL UNIQUE NEWS: %s",
-        len(result)
-    )
-
+    log.info("TOTAL UNIQUE NEWS: %s", len(result))
     return result
 
 
@@ -779,30 +757,20 @@ def collect_news():
 # =====================================
 
 def resolve_news_url(url):
-
     if urlparse(url).hostname != "news.google.com":
         return url
 
     try:
-
-        result = gnewsdecoder(
-            url,
-            timeout=15
-        )
+        result = gnewsdecoder(url, timeout=15)
 
         if result.get("success"):
-
-            real = result.get(
-                "decoded_url", ""
-            )
+            real = result.get("decoded_url", "")
 
             if valid_url(real):
-
                 if urlparse(real).hostname != "news.google.com":
                     return real
 
     except Exception as e:
-
         log.warning(
             "GOOGLE NEWS ERROR: %s",
             str(e)[:150]
@@ -812,33 +780,24 @@ def resolve_news_url(url):
 
 
 # =====================================
-# IMAGE VALIDATION
+# IMAGE FILTER
 # =====================================
 
 def bad_image(url):
-
     if not valid_url(url):
         return True
 
     path = urlparse(url).path.lower()
 
     bad = [
-        "favicon",
-        "avatar",
-        "sprite",
-        "tracking",
-        "pixel",
-        "1x1",
-        "placeholder",
-        "logo",
-        "icon"
+        "favicon", "avatar", "sprite",
+        "tracking", "pixel", "1x1",
+        "placeholder", "logo", "icon"
     ]
 
     return (
         any(word in path for word in bad)
-        or path.endswith(
-            (".svg", ".gif", ".ico")
-        )
+        or path.endswith((".svg", ".gif", ".ico"))
     )
 
 
@@ -847,16 +806,10 @@ def bad_image(url):
 # =====================================
 
 def page_images(url):
-
     images = []
 
     try:
-
-        response = SESSION.get(
-            url,
-            timeout=25
-        )
-
+        response = SESSION.get(url, timeout=25)
         response.raise_for_status()
 
         if "html" not in response.headers.get(
@@ -870,7 +823,6 @@ def page_images(url):
         )
 
         for tag in soup.find_all("meta"):
-
             name = (
                 tag.get("property")
                 or tag.get("name")
@@ -884,13 +836,9 @@ def page_images(url):
                 "twitter:image",
                 "twitter:image:src"
             ):
-
-                value = tag.get(
-                    "content", ""
-                ).strip()
+                value = tag.get("content", "").strip()
 
                 if value:
-
                     image_url = urljoin(
                         response.url,
                         html.unescape(value)
@@ -903,29 +851,20 @@ def page_images(url):
             "script",
             type="application/ld+json"
         ):
-
             try:
-
                 data = json.loads(
-                    script.string
-                    or script.get_text()
+                    script.string or script.get_text()
                 )
-
             except (ValueError, TypeError):
                 continue
 
             def visit(value):
-
                 if isinstance(value, list):
-
                     for x in value:
                         visit(x)
 
                 elif isinstance(value, dict):
-
-                    types = value.get(
-                        "@type", ""
-                    )
+                    types = value.get("@type", "")
 
                     if not isinstance(types, list):
                         types = [types]
@@ -934,24 +873,18 @@ def page_images(url):
                         "Article" in str(t)
                         for t in types
                     ):
-
-                        img = value.get(
-                            "image", []
-                        )
+                        img = value.get("image", [])
 
                         if not isinstance(img, list):
                             img = [img]
 
                         for x in img:
-
                             if isinstance(x, dict):
                                 x = x.get("url", "")
 
                             if isinstance(x, str):
-
                                 image_url = urljoin(
-                                    response.url,
-                                    x
+                                    response.url, x
                                 )
 
                                 if not bad_image(image_url):
@@ -963,15 +896,12 @@ def page_images(url):
             visit(data)
 
     except Exception as e:
-
         log.warning(
             "PAGE IMAGE ERROR: %s",
             str(e)[:150]
         )
 
-    return list(
-        dict.fromkeys(images)
-    )
+    return list(dict.fromkeys(images))
 
 
 # =====================================
@@ -979,12 +909,10 @@ def page_images(url):
 # =====================================
 
 def download_image(url, referer=None):
-
     if bad_image(url):
         return None
 
     try:
-
         headers = {}
 
         if referer:
@@ -996,12 +924,9 @@ def download_image(url, referer=None):
             timeout=25,
             stream=True
         ) as response:
-
             response.raise_for_status()
 
-            size = response.headers.get(
-                "Content-Length"
-            )
+            size = response.headers.get("Content-Length")
 
             if size and int(size) > 12000000:
                 return None
@@ -1009,7 +934,6 @@ def download_image(url, referer=None):
             buffer = BytesIO()
 
             for chunk in response.iter_content(65536):
-
                 buffer.write(chunk)
 
                 if buffer.tell() > 12000000:
@@ -1018,7 +942,6 @@ def download_image(url, referer=None):
         buffer.seek(0)
 
         with Image.open(buffer) as source:
-
             w, h = source.size
 
             if w < 500 or h < 280:
@@ -1046,25 +969,21 @@ def download_image(url, referer=None):
             )
 
             output.seek(0)
-
             return output
 
     except Exception as e:
-
         log.warning(
             "IMAGE ERROR: %s",
             str(e)[:150]
         )
-
         return None
 
 
 # =====================================
-# ARTICLE PHOTO
+# ARTICLE PHOTO + WATERMARK
 # =====================================
 
 def get_article_photo(article):
-
     log.info(
         "FINDING PHOTO: %s",
         article["title"]
@@ -1080,7 +999,6 @@ def get_article_photo(article):
     ]
 
     if real_url:
-
         candidates.extend(
             ("PAGE", u)
             for u in page_images(real_url)
@@ -1089,7 +1007,6 @@ def get_article_photo(article):
     seen = set()
 
     for source, url in candidates:
-
         if url in seen:
             continue
 
@@ -1101,15 +1018,19 @@ def get_article_photo(article):
         )
 
         if photo:
-
             log.info(
                 "PHOTO ACCEPTED FROM %s: %s",
                 source,
                 url[:120]
             )
 
+            branded = add_watermark(photo)
+
+            if branded is None:
+                return None, real_url
+
             return (
-                photo,
+                branded,
                 real_url or article["link"]
             )
 
@@ -1128,14 +1049,11 @@ def get_article_photo(article):
 PROMPT = """
 You are a professional Persian news editor.
 
-You review company news and sports news.
-
-ACCEPT TWO CATEGORIES.
+Review company news and professional sports news.
 
 CATEGORY 1: COMPANY
 
 Accept factual news involving 1xBet:
-
 - Sponsorships
 - Partnerships
 - Charity activities
@@ -1146,7 +1064,6 @@ Accept factual news involving 1xBet:
 CATEGORY 2: SPORTS
 
 Accept factual professional sports news:
-
 - Confirmed matches scheduled for today
 - Confirmed upcoming matches
 - Official match schedules
@@ -1154,75 +1071,43 @@ Accept factual professional sports news:
 - Major tournament announcements
 - Important sporting events
 
-Sports may include football, basketball,
-tennis, boxing, MMA, Formula 1, cricket,
-volleyball, hockey, rugby and other sports.
+Sports include football, basketball, tennis,
+boxing, MMA, Formula 1, cricket, volleyball,
+hockey, rugby and other professional sports.
 
-IMPORTANT RULES:
+RULES:
 
 1. Never invent a match, date, time or result.
-
 2. Only use facts supported by the input.
-
-3. For upcoming matches, clearly state
-that the match has not yet taken place.
-
-4. For completed matches, report a result
-only when confirmed in the source.
-
+3. Clearly distinguish upcoming and completed matches.
+4. Report results only when confirmed.
 5. Reject predictions, odds, betting tips,
-freebets and affiliate advertisements.
-
+   freebets and affiliate advertisements.
 6. Reject vague or unsupported stories.
-
 7. Avoid duplicates about the same event.
-
 8. Translate accepted news into natural Persian.
-
 9. Write a short Persian headline.
-
 10. Write 2-4 informative Persian sentences.
-
 11. Preserve team and athlete names accurately.
-
 12. Never insert 1xBet into unrelated sports news.
-
 13. Never invent quotations or statistics.
-
-14. For sports events, require a clearly
-identifiable event and a supported date.
-
+14. For sports events, require a supported date.
 15. Return ONLY a JSON array.
 
 Every object must contain:
+i, skip, dup, title, text, reason, event_key
 
-i
-skip
-dup
-title
-text
-reason
-event_key
+For sports event_key:
+Use sport, competition, participants and event date.
 
-event_key rules:
+For company event_key:
+Use company and specific announcement.
 
-For sports:
-Create a stable lowercase identifier using
-sport, competition, participants and event date.
-
-For company:
-Create a stable lowercase identifier using
-the company and the specific announcement.
-
-Use the same event_key for multiple reports
-about the same underlying event.
-
+Use the same event_key for reports about the same event.
 Do not include publisher names in event_key.
 
 If information is insufficient, set skip=true.
-
 Use JSON booleans for skip and dup.
-
 Do not provide gambling recommendations.
 """
 
@@ -1232,7 +1117,6 @@ Do not provide gambling recommendations.
 # =====================================
 
 def gemini(items):
-
     prompt = (
         PROMPT
         + "\n\n"
@@ -1243,11 +1127,8 @@ def gemini(items):
     )
 
     for attempt in range(3):
-
         for model in MODELS:
-
             try:
-
                 url = (
                     "https://generativelanguage.googleapis.com"
                     f"/v1beta/models/{model}:generateContent"
@@ -1281,12 +1162,10 @@ def gemini(items):
                 )
 
                 if not response.ok:
-
                     log.warning(
                         "GEMINI ERROR: %s",
                         response.text[:200]
                     )
-
                     continue
 
                 text = response.json()[
@@ -1305,7 +1184,6 @@ def gemini(items):
                     return result
 
             except Exception as e:
-
                 log.warning(
                     "GEMINI FAILED: %s",
                     str(e)[:150]
@@ -1318,7 +1196,7 @@ def gemini(items):
 
 
 # =====================================
-# TELEGRAM CAPTION
+# CAPTION
 # =====================================
 
 def build_caption(title, body, source, category):
@@ -1326,12 +1204,19 @@ def build_caption(title, body, source, category):
     if category == "sports":
         header = "🏆 " + title.strip()
         hashtag = "#اخبار_ورزشی"
+
+        # Sports news: no source line.
+        source_line = ""
+
     else:
         header = "📰 " + title.strip()
         hashtag = "#1xBet #اخبار"
 
+        # Company news: show source.
+        source_line = "\n\n📰 منبع: " + source
+
     footer = (
-        "\n\n📰 منبع: " + source
+        source_line
         + "\n\n🔞 فقط برای افراد ۱۸ سال به بالا و در مناطق مجاز."
         + "\n" + hashtag
     )
@@ -1349,7 +1234,6 @@ def build_caption(title, body, source, category):
     body = body.strip()
 
     if len(body) > available:
-
         body = (
             body[:available - 1]
             .rsplit(" ", 1)[0]
@@ -1360,16 +1244,12 @@ def build_caption(title, body, source, category):
 
 
 # =====================================
-# SEND TELEGRAM
+# TELEGRAM
 # =====================================
 
 def send_post(photo, title, body, source, category):
-
     caption = build_caption(
-        title,
-        body,
-        source,
-        category
+        title, body, source, category
     )
 
     keyboard = {
@@ -1386,7 +1266,6 @@ def send_post(photo, title, body, source, category):
     photo.seek(0)
 
     try:
-
         response = SESSION.post(
             f"https://api.telegram.org/bot{TOKEN}/sendPhoto",
             data={
@@ -1410,11 +1289,7 @@ def send_post(photo, title, body, source, category):
         result = response.json()
 
         if response.ok and result.get("ok"):
-
-            log.info(
-                "TELEGRAM POST SUCCESS"
-            )
-
+            log.info("TELEGRAM POST SUCCESS")
             return True
 
         log.error(
@@ -1423,7 +1298,6 @@ def send_post(photo, title, body, source, category):
         )
 
     except Exception as e:
-
         log.error(
             "TELEGRAM ERROR: %s",
             str(e)[:150]
@@ -1437,7 +1311,6 @@ def send_post(photo, title, body, source, category):
 # =====================================
 
 def main():
-
     log.info(
         "START: PERSIAN COMPANY AND SPORTS NEWS BOT"
     )
@@ -1448,26 +1321,19 @@ def main():
     if not DRY_RUN and (not TOKEN or not CHANNEL):
         raise RuntimeError("Missing Telegram credentials")
 
-    history = load_history()
+    # Validate embedded logo before doing network work.
+    load_embedded_logo()
 
+    history = load_history()
     articles = collect_news()
 
     candidates = []
 
-    published_keys = set(
-        history["keys"]
-    )
-
-    rejected_keys = set(
-        history["rejected"]
-    )
-
-    published_urls = set(
-        history["published_urls"]
-    )
+    published_keys = set(history["keys"])
+    rejected_keys = set(history["rejected"])
+    published_urls = set(history["published_urls"])
 
     for article in articles:
-
         link = article["link"]
 
         if link in published_keys:
@@ -1487,9 +1353,6 @@ def main():
 
         candidates.append(article)
 
-    # Prioritize company news, then recent sports news.
-    # Keep chronological order inside each category.
-
     company_candidates = [
         a for a in candidates
         if a["category"] == "company"
@@ -1500,7 +1363,6 @@ def main():
         if a["category"] == "sports"
     ]
 
-    # Reserve room for both categories.
     candidates = (
         company_candidates[:15]
         + sports_candidates[:25]
@@ -1512,14 +1374,12 @@ def main():
     )
 
     if not candidates:
-
         log.info("NO NEW NEWS")
         return
 
     items = []
 
     for i, article in enumerate(candidates):
-
         items.append({
             "i": i,
             "category": article["category"],
@@ -1531,7 +1391,6 @@ def main():
     result = gemini(items)
 
     if result is None:
-
         log.error("GEMINI FAILED")
         return
 
@@ -1551,7 +1410,6 @@ def main():
     )
 
     for i, article in enumerate(candidates):
-
         item = translated.get(i)
 
         if not item:
@@ -1570,11 +1428,9 @@ def main():
         )
 
         if item.get("skip") or item.get("dup"):
-
             rejected += 1
 
             if not DRY_RUN:
-
                 history["rejected"].append(
                     article["link"]
                 )
@@ -1594,7 +1450,6 @@ def main():
         ).strip().lower()
 
         if len(title) < 10 or len(body) < 50:
-
             rejected += 1
             continue
 
@@ -1602,22 +1457,13 @@ def main():
             title,
             history["titles"]
         ):
-
-            log.info(
-                "SKIPPED SIMILAR TITLE: %s",
-                title
-            )
-
             rejected += 1
             continue
 
-        # Require an event identifier for sports.
         if article["category"] == "sports" and not event_key:
-
             log.warning(
                 "SPORTS EVENT WITHOUT EVENT KEY"
             )
-
             rejected += 1
             continue
 
@@ -1628,62 +1474,41 @@ def main():
         )
 
         if event_hash and event_hash in used_event_keys:
-
             log.info(
                 "SKIPPED DUPLICATE EVENT: %s",
                 event_key
             )
-
             rejected += 1
             continue
 
-        photo, real_url = get_article_photo(
-            article
-        )
+        photo, real_url = get_article_photo(article)
 
         if photo is None:
-
             no_photo += 1
             continue
 
         source = real_url or article["link"]
-
-        canonical_source = canonical_url(
-            source
-        )
+        canonical_source = canonical_url(source)
 
         if canonical_source in published_urls:
-
-            log.info(
-                "SKIPPED DUPLICATE SOURCE"
-            )
-
+            log.info("SKIPPED DUPLICATE SOURCE")
             rejected += 1
             continue
 
         try:
-
             preview = build_caption(
                 title,
                 body,
                 source,
                 article["category"]
             )
-
         except ValueError:
             continue
 
-        log.info(
-            "PREVIEW:\n%s",
-            preview
-        )
+        log.info("PREVIEW:\n%s", preview)
 
         if DRY_RUN:
-
-            log.info(
-                "DRY RUN: NO POST SENT"
-            )
-
+            log.info("DRY RUN: NO POST SENT")
             break
 
         success = send_post(
@@ -1695,21 +1520,17 @@ def main():
         )
 
         if success:
-
             history["keys"].append(
                 article["link"]
             )
 
-            history["titles"].append(
-                title
-            )
+            history["titles"].append(title)
 
             history["published_urls"].append(
                 canonical_source
             )
 
             if event_hash:
-
                 history["event_keys"].append(
                     event_hash
                 )
@@ -1726,9 +1547,7 @@ def main():
 
             posted += 1
 
-            log.info(
-                "SUCCESSFULLY PUBLISHED"
-            )
+            log.info("SUCCESSFULLY PUBLISHED")
 
             if posted >= MAX_POSTS:
                 break
