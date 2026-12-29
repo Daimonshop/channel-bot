@@ -489,7 +489,8 @@
     "https://news.google.com/rss/articles/CBMiuAFBVV95cUxPWFRTenY0S09iS3JqaVo0WjR5UUtwWG1qTUlRWEdUQU5vUkV0UnFia2wyZld3WlJoNFZid0VXTm4wNHhPQ1FmT2hVVVdsQWJzaE82SzhCNnF5WXh2Sk93TE9vYzBwVnRfSE9RNVI0SUlGaXR2UUZzUV9SVUppY2psTmhvVEZGWW9tUDdjcGNBYkN1TWtEbE5ZbTBWRnRpNzBGc0sxTUlUdno0NkJvUmtvUFBmbW5BZVBG?oc=5",
     "https://news.google.com/rss/articles/CBMirwFBVV95cUxOVFRFaE1IUE9zNlpaM1l4eDhQUEVLal8ybnlwa2pCbmQtenpnM2d4NTFacElYbG9TZzNNUElObnBSWFJucFd2bEY2SHUweEZWcVVkRXVPb3dwYjQ4TEJtMk5UQXJfcDFjdmlFZV9BcjRNNS1QdjI0WGJyMnhhU2puMzN1bk1qb2NWOTZhak5uSi12OVVhQm90aUNIbUdzMk90MlM0SEhZMmsxU3pCaElj?oc=5",
     "https://news.google.com/rss/articles/CBMiT0FVX3lxTFBJc21kaHFYbE5Fd1liYXViaW1YQmtXYzNyVktpZ1pWQUw0SURBbDBMUG1CdC1td0hVbm5kMDJaOTk2TkVyaEZtdHE1UElHa1U?oc=5",
-    "https://news.google.com/rss/articles/CBMiqgFBVV95cUxPejd6ZkE0MmxLMVFFS0wxbTVOU2I1MEltOFVlZUttV1lrQVJIVHhoallKRVhfRVhsM0dtbDhLUnZiOU0xa1VBOHdHWG5MWmxuc0hGRzVEd1QyZjBiTmpGYnU1X1V4cDVSbEFvd3VLVi1hTnhkQmFZSGpJV29rMnRmXzZQUUdJZVVNTkxEWm13Qm1lY1gzU2dMbGNCLVlFdjJVd2w3MEk3NG9FQQ?oc=5"
+    "https://news.google.com/rss/articles/CBMiqgFBVV95cUxPejd6ZkE0MmxLMVFFS0wxbTVOU2I1MEltOFVlZUttV1lrQVJIVHhoallKRVhfRVhsM0dtbDhLUnZiOU0xa1VBOHdHWG5MWmxuc0hGRzVEd1QyZjBiTmpGYnU1X1V4cDVSbEFvd3VLVi1hTnhkQmFZSGpJV29rMnRmXzZQUUdJZVVNTkxEWm13Qm1lY1gzU2dMbGNCLVlFdjJVd2w3MEk3NG9FQQ?oc=5",
+    "https://news.google.com/rss/articles/CBMiT0FVX3lxTE5weWZySW5faEdsUmZRMzRwX3hncE1wM1FLRy0yeHNoNWprMVBSOVBJNHV6bHI0UlBRNHVXQXZBVlcyRnVyVVY5dF9jNDYtQlk?oc=5"
   ],
   "titles": [
     "شکست فولاد سیرجان مقابل زاویرچه",
@@ -615,7 +616,8 @@
     "برنامه مک‌گرگور برای بازگشت به UFC",
     "مبارزه ساباتینی و اولیویرا",
     "تساوی ژیل ویسنته مقابل آروسا",
-    "راهنمای بلیت‌فروشی نیمه‌نهایی کارابائو کاپ"
+    "راهنمای بلیت‌فروشی نیمه‌نهایی کارابائو کاپ",
+    "تغییر محل تمرینات سانتوس"
   ],
   "rejected": [
     "https://news.google.com/rss/articles/CBMidEFVX3lxTE0zS2p1MVQ2c0psR3Vnb3JzcGlEMVNqeVNRZDlZMjVyWTJqS0duV29JVUlPamllOFZDVDgyclh5M0pzUXZyMmtQaHBJRXdZTFZ4dkMxVm15Wl9SeFg0dGwxS0ZvU2hONXkxNzRTU0ltWWZ5dEdC?oc=5",
@@ -1038,7 +1040,10 @@
     "https://news.google.com/rss/articles/CBMifEFVX3lxTFBZVjZBUXBPblk3R2JxaWZoTXRQZGk2ZzRqeHQ5bTRhMjhCbWlaS3VYbGNQblQ0V2J4V1dUUU43Slg2QWpQRmc0cFVucHBvdjBNZThLbFdGZVk2NGVCUElVZnZROTdwU2doN0RxMm12SGR1VVpRUmhqMWNkVEo?oc=5",
     "https://news.google.com/rss/articles/CBMiVkFVX3lxTE1jVy1xdVJ0Q0FWUUNpSGZnaE1QWEt5c0ZWXzQxc1NfZWlHRTYzUFJaWnB4MV9tQUwtMDhPS3VCZ3RmYWJ4U3lzNHJEOEo4UVRfUFdaNXhB?oc=5",
     "https://news.google.com/rss/articles/CBMilAFBVV95cUxPbHFiZWRpTklGNkRLVVNDXzlKQXJwUzRvQUgxRC1tenU0cDV2UmdNQnp1aG5Ub0dtRGhfZWZNblJETEpRSFM0dVBjb2pSN2JNVzY3Ti01ZEY0bkk0QThNS0ZOWkJQaUM2NHEzUTBkY2t0NVZRdTVBSzBtWkhRXzJ4NWdaVTRjTEhrRVpDVHpGVFdzanBh?oc=5",
-    "https://news.google.com/rss/articles/CBMi0wFBVV95cUxOQXQwTDdtRGpqT1pKckQyLWJZOXhvS1JzNWYzVUJSN3liR21KemxyREk3RjNPclFuUS1uT0JndV9wLVctOHdOelJabzB3TVFyV0ptTzRBRVhoY0ZtaDcyQzFMb25uMlVwNWxxbVlHcUxNLUxBMmh5XzFVd2N3Rjh4MDJxYTI0RFRBN3lCVlc2X3JLOVlwYXg1MUVHanU3YlVmV0hsT3dqY1duRzZiemJTWWVmTERPWUlTSlpGWjRaVHQ4cnRVMEN5WXJMdWlJaWo2cm9R?oc=5"
+    "https://news.google.com/rss/articles/CBMi0wFBVV95cUxOQXQwTDdtRGpqT1pKckQyLWJZOXhvS1JzNWYzVUJSN3liR21KemxyREk3RjNPclFuUS1uT0JndV9wLVctOHdOelJabzB3TVFyV0ptTzRBRVhoY0ZtaDcyQzFMb25uMlVwNWxxbVlHcUxNLUxBMmh5XzFVd2N3Rjh4MDJxYTI0RFRBN3lCVlc2X3JLOVlwYXg1MUVHanU3YlVmV0hsT3dqY1duRzZiemJTWWVmTERPWUlTSlpGWjRaVHQ4cnRVMEN5WXJMdWlJaWo2cm9R?oc=5",
+    "https://news.google.com/rss/articles/CBMickFVX3lxTE40NWFXY0RSbGN5a1F1dTdwZnV2a0cyVG85Qk4xY2hPeF92STRGcDI5SFRsdEpfOW1LLUd6NzFzTm5lWjBTN3NhVW80LTF2bUpWOWN4WldPUlRINkZxQkZmM2JCLU9HNVpzSXNXOExwQ2NxQQ?oc=5",
+    "https://news.google.com/rss/articles/CBMibkFVX3lxTE1rMVdSb2FBYW5nbGxVQVJ1emdJdGlUbFhLemt1Y1NCMzZ5X3VUY0tFSUh2Q3NKYmk4TTJ0dTM2VUtiRV9ZRWFVLXM3SzV6eThqS0tMb2JPS3pydDVrRVFPQ3ZZS191MTBWN3FKbVdR?oc=5",
+    "https://news.google.com/rss/articles/CBMiuwFBVV95cUxNM01QUFgwcWE4a2FJeWlUbEVLV3lIaDAwamVIM0oxOVZlZzhfcVBMdDBaanpqSm1zXzBSYUdTRE1ncTlRMTdUaldNTGhDTjYwcHVaYlJDQUt4aGE0MjVuZ3lTVGFYUWc5YkFEd0I1WFl4cjJydFNReWw0VDNFQ3RPU1VOaF85UmhYdVh5cnVBQkZyYmFPMlRxdVNuMFdnUm0zWWNNLUpTdG1aVTBxZmsyUFhsTjVfWTV4TGk4?oc=5"
   ],
   "published_urls": [
     "www.skysports.com/football/news/13627235/west-ham-1-1-norwich-anthony-musaba-strikes-to-earn-point-for-canaries",
@@ -1079,7 +1084,8 @@
     "karlobag.eu/en/sports/conor-mcgregor-targets-ufc-comeback-and-third-fight-with-max-holloway-after-reco-55myz",
     "mmasucka.com/news/pat-sabatini-vs-vinicius-oliveira-official-for-ufc-vegas-125-featherweight-showdown",
     "m.dongqiudi.com/en/news/543235",
-    "www.goal.com/en-au/tickets-travel/competition/carabao-cup-semi-final-tickets/A~blt19377964e5951126"
+    "www.goal.com/en-au/tickets-travel/competition/carabao-cup-semi-final-tickets/A~blt19377964e5951126",
+    "m.dongqiudi.com/en/news/543600"
   ],
   "event_keys": [
     "70d485c0973bbcb9d12d7f6de885b12a4b626d1911cba8c9feaa9fe1bc05c774",
@@ -1120,6 +1126,7 @@
     "da745a73e9f92916fa87430e528579a237b0104da1ecbfed405dc21cd824965e",
     "9cfad7611af3ba779f0a2ebc9983e7e7a070c6f00706569b71cbe27f148d5a2c",
     "e3a9489ad85bf90e512923fd2eea8314f591be6d5ee0d64c9a2c2626ea2aa4ea",
-    "ac63d85e04895b9a489a0312427b156c307d440db89e2c57aa9645e028d0cb8e"
+    "ac63d85e04895b9a489a0312427b156c307d440db89e2c57aa9645e028d0cb8e",
+    "fd1b546df83f877a99a5fd21273e8b575bb8c6f35523345fd0c3f99d38eeda08"
   ]
 }
