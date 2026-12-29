@@ -490,7 +490,8 @@
     "https://news.google.com/rss/articles/CBMirwFBVV95cUxOVFRFaE1IUE9zNlpaM1l4eDhQUEVLal8ybnlwa2pCbmQtenpnM2d4NTFacElYbG9TZzNNUElObnBSWFJucFd2bEY2SHUweEZWcVVkRXVPb3dwYjQ4TEJtMk5UQXJfcDFjdmlFZV9BcjRNNS1QdjI0WGJyMnhhU2puMzN1bk1qb2NWOTZhak5uSi12OVVhQm90aUNIbUdzMk90MlM0SEhZMmsxU3pCaElj?oc=5",
     "https://news.google.com/rss/articles/CBMiT0FVX3lxTFBJc21kaHFYbE5Fd1liYXViaW1YQmtXYzNyVktpZ1pWQUw0SURBbDBMUG1CdC1td0hVbm5kMDJaOTk2TkVyaEZtdHE1UElHa1U?oc=5",
     "https://news.google.com/rss/articles/CBMiqgFBVV95cUxPejd6ZkE0MmxLMVFFS0wxbTVOU2I1MEltOFVlZUttV1lrQVJIVHhoallKRVhfRVhsM0dtbDhLUnZiOU0xa1VBOHdHWG5MWmxuc0hGRzVEd1QyZjBiTmpGYnU1X1V4cDVSbEFvd3VLVi1hTnhkQmFZSGpJV29rMnRmXzZQUUdJZVVNTkxEWm13Qm1lY1gzU2dMbGNCLVlFdjJVd2w3MEk3NG9FQQ?oc=5",
-    "https://news.google.com/rss/articles/CBMiT0FVX3lxTE5weWZySW5faEdsUmZRMzRwX3hncE1wM1FLRy0yeHNoNWprMVBSOVBJNHV6bHI0UlBRNHVXQXZBVlcyRnVyVVY5dF9jNDYtQlk?oc=5"
+    "https://news.google.com/rss/articles/CBMiT0FVX3lxTE5weWZySW5faEdsUmZRMzRwX3hncE1wM1FLRy0yeHNoNWprMVBSOVBJNHV6bHI0UlBRNHVXQXZBVlcyRnVyVVY5dF9jNDYtQlk?oc=5",
+    "https://news.google.com/rss/articles/CBMigwFBVV95cUxOZ1FlcnFQQWpRUEMzNng3VDdDVk5zLXVPY0dXbndhYUQ1VVdDbjg5V2JnTDh2U0VTbTBPbjlIMU1QOXdrbkJJRGpqN0RqZUNjS3dmVGR2RmdmR2NLdXJiWjhUWExzWkNYMXBxQ1NfUEUtU3dLTUFhZ3lXcjVldS1NeXp2TQ?oc=5"
   ],
   "titles": [
     "شکست فولاد سیرجان مقابل زاویرچه",
@@ -617,7 +618,8 @@
     "مبارزه ساباتینی و اولیویرا",
     "تساوی ژیل ویسنته مقابل آروسا",
     "راهنمای بلیت‌فروشی نیمه‌نهایی کارابائو کاپ",
-    "تغییر محل تمرینات سانتوس"
+    "تغییر محل تمرینات سانتوس",
+    "لایی زیبای داناوان میچل به جیسون تیتوم"
   ],
   "rejected": [
     "https://news.google.com/rss/articles/CBMidEFVX3lxTE0zS2p1MVQ2c0psR3Vnb3JzcGlEMVNqeVNRZDlZMjVyWTJqS0duV29JVUlPamllOFZDVDgyclh5M0pzUXZyMmtQaHBJRXdZTFZ4dkMxVm15Wl9SeFg0dGwxS0ZvU2hONXkxNzRTU0ltWWZ5dEdC?oc=5",
@@ -1085,7 +1087,8 @@
     "mmasucka.com/news/pat-sabatini-vs-vinicius-oliveira-official-for-ufc-vegas-125-featherweight-showdown",
     "m.dongqiudi.com/en/news/543235",
     "www.goal.com/en-au/tickets-travel/competition/carabao-cup-semi-final-tickets/A~blt19377964e5951126",
-    "m.dongqiudi.com/en/news/543600"
+    "m.dongqiudi.com/en/news/543600",
+    "www.espn.com/watch/player?bucketId=3434&id=50905624&appName=NFLMobile"
   ],
   "event_keys": [
     "70d485c0973bbcb9d12d7f6de885b12a4b626d1911cba8c9feaa9fe1bc05c774",
@@ -1127,6 +1130,10 @@
     "9cfad7611af3ba779f0a2ebc9983e7e7a070c6f00706569b71cbe27f148d5a2c",
     "e3a9489ad85bf90e512923fd2eea8314f591be6d5ee0d64c9a2c2626ea2aa4ea",
     "ac63d85e04895b9a489a0312427b156c307d440db89e2c57aa9645e028d0cb8e",
-    "fd1b546df83f877a99a5fd21273e8b575bb8c6f35523345fd0c3f99d38eeda08"
+    "fd1b546df83f877a99a5fd21273e8b575bb8c6f35523345fd0c3f99d38eeda08",
+    "6148247615edbe66f9944d807c24d5513aa5fe96363d5a807649c5d3a06016f4"
+  ],
+  "published_categories": [
+    "funny"
   ]
 }
