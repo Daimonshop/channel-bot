@@ -14,7 +14,11 @@ from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import (
-    quote, urljoin, urlparse, parse_qsl, urlencode
+    quote,
+    urljoin,
+    urlparse,
+    parse_qsl,
+    urlencode
 )
 
 from PIL import Image, ImageOps
@@ -31,7 +35,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s"
 )
 
-log = logging.getLogger("persian-sports-comedy")
+log = logging.getLogger("persian-news")
 
 TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 CHANNEL = os.getenv("CHANNEL_ID", "").strip()
@@ -57,9 +61,10 @@ IRAN_TIME = timezone(
 )
 
 MAX_POSTS = 1
+
 MAX_CANDIDATES = 45
 
-MIN_COMEDY_SCORE = 8
+FUNNY_RATIO = 0.80
 
 MODELS = [
     "gemini-3.5-flash-lite",
@@ -68,7 +73,7 @@ MODELS = [
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0",
-    "Accept-Language": "fa-IR,fa;q=0.9,en;q=0.8"
+    "Accept-Language": "en-US,en;q=0.9"
 }
 
 SESSION = requests.Session()
@@ -76,7 +81,7 @@ SESSION.headers.update(HEADERS)
 
 
 # ==========================================
-# EMBEDDED 1XBET LOGO
+# EMBEDDED LOGO
 # ==========================================
 
 LOGO_WIDTH = 180
@@ -98,7 +103,7 @@ def load_embedded_logo():
     expected = LOGO_WIDTH * LOGO_HEIGHT // 4
 
     if len(raw) != expected:
-        raise ValueError("Invalid embedded logo")
+        raise ValueError("Invalid logo data")
 
     colors = {
         0: (0, 0, 0, 0),
@@ -110,8 +115,11 @@ def load_embedded_logo():
     pixels = []
 
     for byte in raw:
+
         for shift in (0, 2, 4, 6):
+
             value = (byte >> shift) & 3
+
             pixels.append(colors[value])
 
     logo = Image.new(
@@ -127,6 +135,7 @@ def load_embedded_logo():
 def add_watermark(photo):
 
     try:
+
         photo.seek(0)
 
         with Image.open(photo) as original:
@@ -148,7 +157,9 @@ def add_watermark(photo):
         max_height = int(height * 0.20)
 
         if target_height > max_height:
+
             target_height = max_height
+
             target_width = int(
                 target_height * logo.width / logo.height
             )
@@ -179,12 +190,17 @@ def add_watermark(photo):
 
         output.seek(0)
 
-        log.info("1XBET WATERMARK ADDED")
+        log.info("WATERMARK ADDED")
 
         return output
 
     except Exception as e:
-        log.error("WATERMARK ERROR: %s", str(e)[:150])
+
+        log.error(
+            "WATERMARK ERROR: %s",
+            str(e)[:150]
+        )
+
         return None
 
 
@@ -200,234 +216,220 @@ def add_watermark(photo):
 SEARCHES = [
 
     # ======================================
-    # IRANIAN SPORTS COMEDY
+    # FUNNY SPORTS - GENERAL
     # ======================================
 
-    ('طنز فوتبال ایران when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('funny sports moments when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('اتفاق خنده دار فوتبال ایران when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('hilarious sports moments when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('اتفاق بامزه ورزش ایران when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports bloopers when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('سوتی فوتبالیست ایرانی when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports funny incident when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('سوتی خنده دار فوتبال when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('funny athlete reaction when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('حاشیه بامزه لیگ برتر when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('funny sports interview when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('اتفاق طنز لیگ برتر فوتبال when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports mascot funny moment when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('مصاحبه بامزه فوتبالیست when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports unexpected hilarious moment when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('واکنش خنده دار بازیکن فوتبال when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports fans funny moment when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('اتفاق عجیب و بامزه دروازه بان when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports celebration funny moment when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('جشن گل خنده دار فوتبال ایران when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports commentator funny moment when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('اتفاق بامزه پرسپولیس when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports awkward funny moment when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('اتفاق بامزه استقلال when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('sports viral funny story when:3d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('اتفاق خنده دار تراکتور when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('lighthearted sports news when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('اتفاق بامزه سپاهان when:5d',
-     "fa", "IR", "IR:fa", "funny"),
-
-    ('طنز فوتسال ایران when:5d',
-     "fa", "IR", "IR:fa", "funny"),
-
-    ('اتفاق خنده دار والیبال ایران when:5d',
-     "fa", "IR", "IR:fa", "funny"),
-
-    ('اتفاق بامزه کشتی ایران when:5d',
-     "fa", "IR", "IR:fa", "funny"),
-
-    ('اتفاق خنده دار بسکتبال ایران when:5d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('unusual amusing sports news when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
     # ======================================
-    # IRANIAN PUBLISHERS
+    # FUNNY FOOTBALL
     # ======================================
 
-    ('site:varzesh3.ir طنز فوتبال when:7d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('funny football moments when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('site:varzesh3.ir اتفاق بامزه when:7d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('football funny celebration when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('site:varzesh3.ir اتفاق عجیب فوتبال when:7d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('football hilarious interview when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('site:video.varzesh3.com طنز فوتبال when:7d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('football mascot funny incident when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('site:tasnimnews.ir اتفاق بامزه ورزش when:7d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('football funny fan moment when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('site:tasnimnews.ir اتفاق عجیب فوتبال when:7d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('Premier League funny moment when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('site:khabaronline.ir طنز ورزشی when:7d',
-     "fa", "IR", "IR:fa", "funny"),
-
-    ('site:khabaronline.ir اتفاق بامزه فوتبال when:7d',
-     "fa", "IR", "IR:fa", "funny"),
-
-    ('site:isna.ir اتفاق جالب فوتبال when:7d',
-     "fa", "IR", "IR:fa", "funny"),
-
-    ('site:mehrnews.com اتفاق بامزه ورزش when:7d',
-     "fa", "IR", "IR:fa", "funny"),
+    ('football blooper funny when:3d',
+     "en-US", "GB", "GB:en", "funny"),
 
     # ======================================
-    # INTERNATIONAL SPORTS COMEDY
+    # FUNNY BASKETBALL
     # ======================================
 
-    ('funny sports moments when:5d',
+    ('NBA funny moments when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('hilarious sports moments when:5d',
+    ('NBA hilarious reaction when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('sports bloopers when:5d',
+    ('NBA mascot funny moment when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('funny athlete reaction when:5d',
+    ('basketball funny incident when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('funny sports interview when:5d',
+    ('NBA funny interview when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('sports mascot funny moment when:5d',
+    # ======================================
+    # FUNNY TENNIS
+    # ======================================
+
+    ('tennis funny moments when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('sports commentator blooper when:5d',
+    ('tennis player funny reaction when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('sports funny fan moment when:5d',
+    ('tennis unusual incident funny when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('sports unexpected hilarious moment when:5d',
+    # ======================================
+    # FUNNY MMA AND BOXING
+    # ======================================
+
+    ('UFC funny moments when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('funny football moments when:5d',
+    ('MMA funny interview when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('boxing funny moments when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    # ======================================
+    # FUNNY FORMULA 1
+    # ======================================
+
+    ('Formula 1 funny moments when:3d',
      "en-US", "GB", "GB:en", "funny"),
 
-    ('football funny celebration when:5d',
+    ('F1 driver funny interview when:3d',
      "en-US", "GB", "GB:en", "funny"),
 
-    ('Premier League funny moment when:5d',
+    ('F1 hilarious radio moment when:3d',
      "en-US", "GB", "GB:en", "funny"),
 
-    ('NBA funny moments when:5d',
-     "en-US", "US", "US:en", "funny"),
+    # ======================================
+    # FUNNY OTHER SPORTS
+    # ======================================
 
-    ('NBA mascot funny incident when:5d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('NFL funny moments when:5d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('NHL funny moments when:5d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('tennis funny moments when:5d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('UFC funny interview when:5d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('boxing funny moments when:5d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('Formula 1 funny radio when:5d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('F1 driver funny interview when:5d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('cricket funny moments when:5d',
+    ('cricket funny moments when:3d',
      "en-US", "IN", "IN:en", "funny"),
 
-    ('golf funny moments when:5d',
+    ('NHL funny moments when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('rugby funny moments when:5d',
+    ('NFL funny moments when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('golf funny moments when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('rugby funny moments when:3d',
      "en-US", "GB", "GB:en", "funny"),
+
+    ('volleyball funny moments when:3d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('Olympics funny moments when:3d',
+     "en-US", "US", "US:en", "funny"),
 
     # ======================================
-    # INTERNATIONAL PUBLISHERS
+    # FUNNY SPORTS - PUBLISHERS
     # ======================================
 
-    ('site:sports.yahoo.com funny sports when:5d',
+    ('site:sports.yahoo.com funny sports when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('site:espn.com sports bloopers when:5d',
+    ('site:espn.com funny sports when:3d',
      "en-US", "US", "US:en", "funny"),
 
-    ('site:skysports.com funny sports when:5d',
+    ('site:skysports.com funny when:3d',
      "en-US", "GB", "GB:en", "funny"),
 
-    ('site:bbc.com/sport funny when:5d',
+    ('site:bbc.com/sport funny when:3d',
      "en-US", "GB", "GB:en", "funny"),
-
-    ('site:awfulannouncing.com blooper when:7d',
-     "en-US", "US", "US:en", "funny"),
 
     ('site:sportstiger.com funny sporting moments when:7d',
      "en-US", "IN", "IN:en", "funny"),
 
-    ('site:theguardian.com/sport funny when:5d',
+    ('site:awfulannouncing.com blooper when:7d',
+     "en-US", "US", "US:en", "funny"),
+
+    ('site:theguardian.com/sport funny when:3d',
      "en-US", "GB", "GB:en", "funny"),
 
     ('site:rnz.co.nz/news/sport unusual when:7d',
      "en-US", "NZ", "NZ:en", "funny"),
 
     # ======================================
-    # MULTILINGUAL COMEDY
+    # MULTILINGUAL FUNNY
     # ======================================
 
-    ('momentos divertidos fútbol when:5d',
+    ('momentos divertidos fútbol when:3d',
      "es", "ES", "ES:es", "funny"),
 
-    ('noticias curiosas deporte when:5d',
+    ('noticias curiosas deporte when:3d',
      "es", "ES", "ES:es", "funny"),
 
-    ('momentos engraçados futebol when:5d',
+    ('momentos engraçados futebol when:3d',
      "pt-BR", "BR", "BR:pt", "funny"),
 
-    ('notícias engraçadas esporte when:5d',
+    ('notícias engraçadas esporte when:3d',
      "pt-BR", "BR", "BR:pt", "funny"),
 
-    ('moments drôles football when:5d',
+    ('moments drôles football when:3d',
      "fr", "FR", "FR:fr", "funny"),
 
-    ('insolite sport drôle when:5d',
+    ('insolite sport drôle when:3d',
      "fr", "FR", "FR:fr", "funny"),
 
-    ('смешные моменты спорт when:5d',
+    ('смешные моменты спорт when:3d',
      "ru", "RU", "RU:ru", "funny"),
 
-    ('курьезы футбол when:5d',
+    ('курьезы футбол when:3d',
      "ru", "RU", "RU:ru", "funny"),
 
     # ======================================
-    # MAJOR SPORTS NEWS
+    # IMPORTANT SPORTS NEWS ONLY
     # ======================================
 
     ('Champions League final results when:2d',
@@ -439,7 +441,13 @@ SEARCHES = [
     ('El Clasico match result when:2d',
      "en-US", "ES", "ES:en", "sports"),
 
-    ('World Cup major match result when:2d',
+    ('football derby major result when:2d',
+     "en-US", "GB", "GB:en", "sports"),
+
+    ('World Cup important match result when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('NBA playoffs major result when:2d',
      "en-US", "US", "US:en", "sports"),
 
     ('NBA Finals result when:2d',
@@ -451,17 +459,14 @@ SEARCHES = [
     ('UFC main event result when:2d',
      "en-US", "US", "US:en", "sports"),
 
+    ('major boxing title fight result when:2d',
+     "en-US", "US", "US:en", "sports"),
+
     ('Formula 1 Grand Prix winner when:2d',
      "en-US", "GB", "GB:en", "sports"),
 
-    ('دربی استقلال پرسپولیس نتیجه when:2d',
-     "fa", "IR", "IR:fa", "sports"),
-
-    ('نتیجه بازی مهم لیگ برتر ایران when:2d',
-     "fa", "IR", "IR:fa", "sports"),
-
-    ('نتیجه مسابقه مهم تیم ملی ایران when:2d',
-     "fa", "IR", "IR:fa", "sports"),
+    ('major sports championship final result when:2d',
+     "en-US", "US", "US:en", "sports"),
 
     # ======================================
     # 1XBET COMPANY NEWS
@@ -500,13 +505,25 @@ SEARCHES = [
     ('site:gamblinginsider.com "1xBet" when:14d',
      "en-US", "GB", "GB:en", "company"),
 
+    ('site:casinobeats.com "1xBet" when:14d',
+     "en-US", "GB", "GB:en", "company"),
+
     ('site:sigma.world "1xBet" when:14d',
      "en-US", "GB", "GB:en", "company"),
+
+    ('site:sbcamericas.com "1xBet" when:14d',
+     "en-US", "US", "US:en", "company"),
 
     ('site:ghanaweb.com "1xBet" when:14d',
      "en-US", "US", "US:en", "company"),
 
+    ('site:pulse.ug "1xBet" when:14d',
+     "en-US", "US", "US:en", "company"),
+
     ('"1xBet" новости when:14d',
+     "ru", "RU", "RU:ru", "company"),
+
+    ('"1xBet" партнерство when:14d',
      "ru", "RU", "RU:ru", "company"),
 
     ('"1xBet" noticias when:14d',
@@ -527,14 +544,16 @@ SEARCHES = [
 def valid_url(url):
 
     try:
-        p = urlparse(url)
+
+        parsed = urlparse(url)
 
         return (
-            p.scheme in ("http", "https")
-            and bool(p.netloc)
+            parsed.scheme in ("http", "https")
+            and bool(parsed.netloc)
         )
 
     except Exception:
+
         return False
 
 
@@ -687,6 +706,7 @@ def load_history():
             old = json.load(f)
 
         if isinstance(old, list):
+
             result["keys"] = old
 
         elif isinstance(old, dict):
@@ -744,11 +764,14 @@ def save_history(data):
             indent=2
         )
 
-    os.replace(temp, HISTORY_FILE)
+    os.replace(
+        temp,
+        HISTORY_FILE
+    )
 
 
 # ==========================================
-# COMEDY QUOTA
+# CATEGORY QUOTA
 # ==========================================
 
 def preferred_category(history):
@@ -758,16 +781,19 @@ def preferred_category(history):
         []
     )
 
-    position = len(categories) % 5
+    # New tracking starts with a fresh five-post cycle.
+    # Each cycle reserves four slots for comedy.
 
-    if position < 4:
+    cycle_position = len(categories) % 5
+
+    if cycle_position < 4:
         return "funny"
 
     return "nonfunny"
 
 
 # ==========================================
-# RSS IMAGES
+# RSS
 # ==========================================
 
 def rss_images(item):
@@ -814,10 +840,6 @@ def rss_images(item):
         dict.fromkeys(images)
     )
 
-
-# ==========================================
-# COLLECT NEWS
-# ==========================================
 
 def collect_news():
 
@@ -949,7 +971,11 @@ def collect_news():
                         )
                     )
 
+                    # Prefer funny classification when a story
+                    # appears in both funny and sports searches.
+
                     if category == "funny":
+
                         articles[link]["category"] = "funny"
 
         except Exception as e:
@@ -1106,8 +1132,7 @@ def page_images(url):
             try:
 
                 data = json.loads(
-                    script.string
-                    or script.get_text()
+                    script.string or script.get_text()
                 )
 
             except (ValueError, TypeError):
@@ -1301,6 +1326,11 @@ def get_article_photo(article):
 
         if photo:
 
+            log.info(
+                "PHOTO ACCEPTED FROM %s",
+                source
+            )
+
             branded = add_watermark(photo)
 
             if branded is None:
@@ -1320,117 +1350,72 @@ def get_article_photo(article):
 
 
 # ==========================================
-# STRICT GEMINI PROMPT
+# GEMINI PROMPT
 # ==========================================
 
 PROMPT = """
-You are a strict professional Persian sports comedy editor.
+You are a professional Persian sports comedy editor.
 
-Your most important task is to identify
-GENUINELY FUNNY, REAL and VERIFIED sports stories.
+Your primary job is to find GENUINELY FUNNY,
+REAL and VERIFIED sports stories.
 
-The channel aims for:
+The channel aims for approximately:
 80 percent sports comedy.
 20 percent major sports or company news.
 
-DO NOT turn ordinary sports news into comedy.
+IMPORTANT:
+Do not force ordinary sports news to become comedy.
 
-FUNNY CATEGORY:
+CATEGORIES:
 
-Only accept stories where the actual incident
-is inherently funny or genuinely amusing.
+1. FUNNY
+
+Accept only stories with an inherently amusing
+real-world event.
+
+Examples of suitable themes:
+- Unexpected funny incidents during matches
+- Harmless funny mistakes
+- Amusing mascot moments
+- Funny but verified athlete reactions
+- Light-hearted fan moments
+- Unexpected funny sporting situations
+- Funny real interviews
+- Verified sporting bloopers
+
+Comedy must be genuinely entertaining.
+
+Write natural Persian with a clever,
+light-hearted and witty tone.
+
+Avoid childish, repetitive or forced jokes.
+
+Do not invent dialogue, quotes or incidents.
+
+Do not humiliate or insult athletes or fans.
+
+Do not use injuries, tragedies or discrimination
+as comedy.
+
+If a story is merely unusual but not actually
+funny, reject it.
+
+2. SPORTS
+
+Accept ONLY major professional sports news.
 
 Examples:
-- A verified harmless sporting blooper
-- A funny mascot incident
-- A genuinely funny athlete reaction
-- An amusing real interview
-- A harmless unexpected match incident
-- A funny real fan interaction
-- A comical but verified celebration
-
-IRANIAN SPORTS COMEDY:
-
-Include Iranian football, futsal, wrestling,
-volleyball, basketball and other sports.
-
-Iranian stories must meet exactly the same
-strict comedy standards as international stories.
-
-Never assume an incident is funny merely
-because it is described as strange, unusual,
-controversial or embarrassing.
-
-STRICT COMEDY SCORING:
-
-Give every FUNNY candidate a comedy_score
-from 0 to 10.
-
-0-3:
-Not funny. Ordinary or irrelevant.
-
-4-5:
-Mildly amusing but not suitable.
-
-6-7:
-Somewhat funny but not strong enough.
-
-8:
-Clearly funny and entertaining.
-
-9:
-Very funny and memorable.
-
-10:
-Exceptionally funny, naturally comic incident.
-
-ONLY ACCEPT FUNNY ITEMS WITH
-comedy_score >= 8.
-
-The score must reflect the real incident,
-not your ability to write funny prose.
-
-Do not inflate comedy scores.
-
-If the event is merely strange, score it below 8.
-
-If it requires invented jokes to become funny,
-score it below 8.
-
-If the source lacks enough details to verify
-the incident, reject it.
-
-HUMOR STYLE:
-
-Write witty, natural and intelligent Persian.
-
-Use subtle, clever humor.
-
-Avoid childish jokes, forced punchlines,
-repetitive phrases and exaggerated claims.
-
-Do not humiliate athletes, coaches or fans.
-
-Do not joke about injuries, death, violence,
-disability, discrimination or tragedies.
-
-Do not invent dialogue or quotations.
-
-Never present satire as factual news.
-
-IMPORTANT SPORTS CATEGORY:
-
-Accept only genuinely major professional
-sporting news such as:
-- Championship finals
-- Important international results
-- Major derby results
+- Important championship finals
+- Major match results
+- Important derby results
 - Major tournament winners
-- Significant sporting achievements
+- Significant international matches
+- Major sporting achievements
 
-Reject ordinary fixtures and minor results.
+Reject ordinary daily match reports,
+minor results and generic fixtures.
 
-COMPANY CATEGORY:
+3. COMPANY
 
 Accept factual news involving 1xBet:
 - Sponsorships
@@ -1438,18 +1423,18 @@ Accept factual news involving 1xBet:
 - Charity
 - Awards
 - Official announcements
-- Important developments
+- Important company developments
 
 GENERAL RULES:
 
 Use only facts supported by the supplied input.
 
-Never invent dates, scores, names or statistics.
+Never invent results, dates, names or statistics.
 
-Reject betting predictions, odds,
-freebets and affiliate advertisements.
+Reject betting tips, odds, freebets,
+affiliate guides and gambling predictions.
 
-Reject vague or unsupported claims.
+Reject unsupported claims.
 
 Avoid duplicates about the same event.
 
@@ -1457,47 +1442,37 @@ Write a short Persian headline.
 
 Write 2-4 Persian sentences.
 
-For FUNNY:
-Use witty Persian without changing facts.
+For FUNNY stories:
+Make the wording witty and genuinely amusing
+without changing the facts.
 
 For SPORTS and COMPANY:
-Use a professional factual tone.
+Use a professional factual news tone.
 
 Never insert 1xBet into unrelated sports news.
+
+For sports results, require confirmed results.
+
+For upcoming events, require a supported date.
 
 Return ONLY a JSON array.
 
 Each object must contain:
-i
-skip
-dup
-title
-text
-reason
-event_key
-comedy_score
-verified
-
-Use JSON booleans for skip, dup and verified.
-
-For FUNNY:
-verified must be true only when the supplied
-information clearly supports the incident.
-
-For SPORTS and COMPANY:
-comedy_score may be 0.
+i, skip, dup, title, text, reason, event_key
 
 For event_key:
-Create a stable lowercase identifier based
-on the actual event, participants and date.
+Create a stable identifier based on the
+underlying real event, participants and date.
 
-Use the same event_key for multiple reports
+Use the same event_key for reports
 about the same underlying event.
 
 Do not include publisher names in event_key.
 
-If information is insufficient:
-skip=true.
+Use JSON booleans for skip and dup.
+
+If insufficient information exists,
+set skip=true.
 
 Do not provide gambling recommendations.
 """
@@ -1732,7 +1707,7 @@ def send_post(photo, title, body, source, category):
 def main():
 
     log.info(
-        "START: STRICT PERSIAN SPORTS COMEDY BOT"
+        "START: PERSIAN SPORTS COMEDY BOT"
     )
 
     if not GEMINI_KEY:
@@ -1747,9 +1722,17 @@ def main():
 
     articles = collect_news()
 
-    published_keys = set(history["keys"])
-    rejected_keys = set(history["rejected"])
-    published_urls = set(history["published_urls"])
+    published_keys = set(
+        history["keys"]
+    )
+
+    rejected_keys = set(
+        history["rejected"]
+    )
+
+    published_urls = set(
+        history["published_urls"]
+    )
 
     candidates = []
 
@@ -1798,24 +1781,9 @@ def main():
 
     if preferred == "funny":
 
-        # Mix Iranian and international comedy.
-        iranian = [
-            a for a in funny_candidates
-            if re.search(
-                r"[\u0600-\u06FF]",
-                a["title"]
-            )
-        ]
-
-        international = [
-            a for a in funny_candidates
-            if a not in iranian
-        ]
-
         candidates = (
-            iranian[:22]
-            + international[:23]
-        )[:MAX_CANDIDATES]
+            funny_candidates[:MAX_CANDIDATES]
+        )
 
     else:
 
@@ -1903,57 +1871,6 @@ def main():
 
             continue
 
-        # ==================================
-        # STRICT COMEDY VALIDATION
-        # ==================================
-
-        if article["category"] == "funny":
-
-            try:
-
-                comedy_score = int(
-                    item.get("comedy_score", 0)
-                )
-
-            except (TypeError, ValueError):
-
-                comedy_score = 0
-
-            verified = (
-                item.get("verified") is True
-            )
-
-            log.info(
-                "COMEDY CHECK: score=%s verified=%s",
-                comedy_score,
-                verified
-            )
-
-            if comedy_score < MIN_COMEDY_SCORE:
-
-                log.info(
-                    "REJECTED: NOT FUNNY ENOUGH"
-                )
-
-                rejected += 1
-
-                if not DRY_RUN:
-                    history["rejected"].append(
-                        article["link"]
-                    )
-
-                continue
-
-            if not verified:
-
-                log.info(
-                    "REJECTED: COMEDY NOT VERIFIED"
-                )
-
-                rejected += 1
-
-                continue
-
         title = str(
             item.get("title") or ""
         ).strip()
@@ -1969,6 +1886,7 @@ def main():
         if len(title) < 10 or len(body) < 50:
 
             rejected += 1
+
             continue
 
         if is_similar(
@@ -1977,6 +1895,7 @@ def main():
         ):
 
             rejected += 1
+
             continue
 
         if not event_key:
@@ -1986,6 +1905,7 @@ def main():
             )
 
             rejected += 1
+
             continue
 
         event_hash = hash_value(event_key)
@@ -1997,6 +1917,7 @@ def main():
             )
 
             rejected += 1
+
             continue
 
         photo, real_url = get_article_photo(
@@ -2006,6 +1927,7 @@ def main():
         if photo is None:
 
             no_photo += 1
+
             continue
 
         source = real_url or article["link"]
@@ -2017,6 +1939,7 @@ def main():
         if canonical_source in published_urls:
 
             rejected += 1
+
             continue
 
         try:
@@ -2029,6 +1952,7 @@ def main():
             )
 
         except ValueError:
+
             continue
 
         log.info(
@@ -2105,7 +2029,9 @@ def main():
         no_photo
     )
 
-    log.info("BOT FINISHED")
+    log.info(
+        "BOT FINISHED"
+    )
 
 
 if __name__ == "__main__":
