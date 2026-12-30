@@ -14,11 +14,7 @@ from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import (
-    quote,
-    urljoin,
-    urlparse,
-    parse_qsl,
-    urlencode
+    quote, urljoin, urlparse, parse_qsl, urlencode
 )
 
 from PIL import Image, ImageOps
@@ -27,7 +23,7 @@ from googlenewsdecoder import gnewsdecoder
 
 
 # ==========================================
-# SETTINGS
+# CONFIG
 # ==========================================
 
 logging.basicConfig(
@@ -51,7 +47,6 @@ PROMO_URL = os.getenv(
 )
 
 PROMO_BUTTON = "🔗 ورود به وب‌سایت 1xBet"
-
 PROMO_TEXT = "شرط‌بندی در سطح بین‌المللی 👇"
 
 HISTORY_FILE = "news_sent.json"
@@ -61,10 +56,10 @@ IRAN_TIME = timezone(
 )
 
 MAX_POSTS = 1
-
 MAX_CANDIDATES = 45
 
-FUNNY_RATIO = 0.80
+MIN_COMEDY_SCORE = 8
+MAX_VIDEO_BYTES = 45 * 1024 * 1024
 
 MODELS = [
     "gemini-3.5-flash-lite",
@@ -73,7 +68,7 @@ MODELS = [
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0",
-    "Accept-Language": "en-US,en;q=0.9"
+    "Accept-Language": "fa-IR,fa;q=0.9,en;q=0.8"
 }
 
 SESSION = requests.Session()
@@ -103,7 +98,7 @@ def load_embedded_logo():
     expected = LOGO_WIDTH * LOGO_HEIGHT // 4
 
     if len(raw) != expected:
-        raise ValueError("Invalid logo data")
+        raise ValueError("Invalid embedded logo")
 
     colors = {
         0: (0, 0, 0, 0),
@@ -115,11 +110,8 @@ def load_embedded_logo():
     pixels = []
 
     for byte in raw:
-
         for shift in (0, 2, 4, 6):
-
             value = (byte >> shift) & 3
-
             pixels.append(colors[value])
 
     logo = Image.new(
@@ -135,7 +127,6 @@ def load_embedded_logo():
 def add_watermark(photo):
 
     try:
-
         photo.seek(0)
 
         with Image.open(photo) as original:
@@ -157,9 +148,7 @@ def add_watermark(photo):
         max_height = int(height * 0.20)
 
         if target_height > max_height:
-
             target_height = max_height
-
             target_width = int(
                 target_height * logo.width / logo.height
             )
@@ -190,18 +179,41 @@ def add_watermark(photo):
 
         output.seek(0)
 
-        log.info("WATERMARK ADDED")
-
         return output
 
     except Exception as e:
-
-        log.error(
-            "WATERMARK ERROR: %s",
-            str(e)[:150]
-        )
-
+        log.error("WATERMARK ERROR: %s", str(e)[:150])
         return None
+
+
+# ==========================================
+# TRUSTED SOURCES
+# ==========================================
+
+# These domains are preferred for sports news.
+# Google News search results are still checked
+# by Gemini before publication.
+
+TRUSTED_SPORTS_DOMAINS = [
+    "espn.com",
+    "espn.co.uk",
+    "skysports.com",
+    "bbc.com",
+    "bbc.co.uk",
+    "sports.yahoo.com",
+    "theguardian.com",
+    "reuters.com",
+    "apnews.com",
+    "theathletic.com",
+    "rnz.co.nz",
+    "varzesh3.ir",
+    "tasnimnews.ir",
+    "khabaronline.ir",
+    "isna.ir",
+    "mehrnews.com",
+    "sportstiger.com",
+    "awfulannouncing.com"
+]
 
 
 # ==========================================
@@ -209,279 +221,152 @@ def add_watermark(photo):
 # ==========================================
 
 # category:
-# funny   = real sports comedy
-# sports  = major sporting news
-# company = 1xBet company news
+# funny
+# sports
+# company
 
 SEARCHES = [
 
     # ======================================
-    # FUNNY SPORTS - GENERAL
+    # IRANIAN SPORTS COMEDY
     # ======================================
 
-    ('funny sports moments when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:varzesh3.ir اتفاق بامزه فوتبال when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('hilarious sports moments when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:varzesh3.ir سوتی فوتبال when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports bloopers when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:varzesh3.ir اتفاق خنده دار when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports funny incident when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:varzesh3.ir جشن گل بامزه when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('funny athlete reaction when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:varzesh3.ir حاشیه طنز فوتبال when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('funny sports interview when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:tasnimnews.ir اتفاق بامزه فوتبال when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports mascot funny moment when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:tasnimnews.ir پنالتی عجیب when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports unexpected hilarious moment when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:khabaronline.ir اتفاق خنده دار ورزش when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports fans funny moment when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:khabaronline.ir سوتی فوتبالی when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports celebration funny moment when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:isna.ir اتفاق بامزه ورزش when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports commentator funny moment when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:mehrnews.com اتفاق خنده دار فوتبال when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports awkward funny moment when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:varzesh3.ir مصاحبه بامزه بازیکن when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('sports viral funny story when:3d',
-     "en-US", "US", "US:en", "funny"),
+    ('site:varzesh3.ir واکنش خنده دار بازیکن when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('lighthearted sports news when:3d',
-     "en-US", "GB", "GB:en", "funny"),
+    ('site:varzesh3.ir اتفاق بامزه فوتسال when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
-    ('unusual amusing sports news when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    # ======================================
-    # FUNNY FOOTBALL
-    # ======================================
-
-    ('funny football moments when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('football funny celebration when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('football hilarious interview when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('football mascot funny incident when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('football funny fan moment when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('Premier League funny moment when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('football blooper funny when:3d',
-     "en-US", "GB", "GB:en", "funny"),
+    ('site:varzesh3.ir اتفاق بامزه والیبال when:5d',
+     "fa", "IR", "IR:fa", "funny"),
 
     # ======================================
-    # FUNNY BASKETBALL
+    # INTERNATIONAL SPORTS COMEDY
     # ======================================
 
-    ('NBA funny moments when:3d',
+    ('site:sports.yahoo.com funny sports when:5d',
      "en-US", "US", "US:en", "funny"),
 
-    ('NBA hilarious reaction when:3d',
+    ('site:sports.yahoo.com sports blooper when:5d',
      "en-US", "US", "US:en", "funny"),
 
-    ('NBA mascot funny moment when:3d',
+    ('site:espn.com funny sports moment when:5d',
      "en-US", "US", "US:en", "funny"),
 
-    ('basketball funny incident when:3d',
+    ('site:espn.com funny mascot when:5d',
      "en-US", "US", "US:en", "funny"),
 
-    ('NBA funny interview when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    # ======================================
-    # FUNNY TENNIS
-    # ======================================
-
-    ('tennis funny moments when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('tennis player funny reaction when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('tennis unusual incident funny when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    # ======================================
-    # FUNNY MMA AND BOXING
-    # ======================================
-
-    ('UFC funny moments when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('MMA funny interview when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('boxing funny moments when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    # ======================================
-    # FUNNY FORMULA 1
-    # ======================================
-
-    ('Formula 1 funny moments when:3d',
+    ('site:skysports.com funny football when:5d',
      "en-US", "GB", "GB:en", "funny"),
 
-    ('F1 driver funny interview when:3d',
+    ('site:bbc.com/sport funny moment when:5d',
      "en-US", "GB", "GB:en", "funny"),
 
-    ('F1 hilarious radio moment when:3d',
+    ('site:theguardian.com/sport funny moment when:5d',
      "en-US", "GB", "GB:en", "funny"),
 
-    # ======================================
-    # FUNNY OTHER SPORTS
-    # ======================================
-
-    ('cricket funny moments when:3d',
-     "en-US", "IN", "IN:en", "funny"),
-
-    ('NHL funny moments when:3d',
+    ('site:awfulannouncing.com blooper when:5d',
      "en-US", "US", "US:en", "funny"),
 
-    ('NFL funny moments when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('golf funny moments when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('rugby funny moments when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('volleyball funny moments when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('Olympics funny moments when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    # ======================================
-    # FUNNY SPORTS - PUBLISHERS
-    # ======================================
-
-    ('site:sports.yahoo.com funny sports when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('site:espn.com funny sports when:3d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('site:skysports.com funny when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('site:bbc.com/sport funny when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('site:sportstiger.com funny sporting moments when:7d',
-     "en-US", "IN", "IN:en", "funny"),
-
-    ('site:awfulannouncing.com blooper when:7d',
-     "en-US", "US", "US:en", "funny"),
-
-    ('site:theguardian.com/sport funny when:3d',
-     "en-US", "GB", "GB:en", "funny"),
-
-    ('site:rnz.co.nz/news/sport unusual when:7d',
+    ('site:rnz.co.nz/news/sport funny when:5d',
      "en-US", "NZ", "NZ:en", "funny"),
 
-    # ======================================
-    # MULTILINGUAL FUNNY
-    # ======================================
+    ('site:sportstiger.com funny sports when:5d',
+     "en-US", "IN", "IN:en", "funny"),
 
-    ('momentos divertidos fútbol when:3d',
-     "es", "ES", "ES:es", "funny"),
+    ('site:sports.yahoo.com NBA funny moment when:5d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('noticias curiosas deporte when:3d',
-     "es", "ES", "ES:es", "funny"),
+    ('site:espn.com NFL funny moment when:5d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('momentos engraçados futebol when:3d',
-     "pt-BR", "BR", "BR:pt", "funny"),
+    ('site:skysports.com F1 funny moment when:5d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('notícias engraçadas esporte when:3d',
-     "pt-BR", "BR", "BR:pt", "funny"),
+    ('site:bbc.com/sport tennis funny moment when:5d',
+     "en-US", "GB", "GB:en", "funny"),
 
-    ('moments drôles football when:3d',
-     "fr", "FR", "FR:fr", "funny"),
+    ('site:sports.yahoo.com cricket funny moment when:5d',
+     "en-US", "IN", "IN:en", "funny"),
 
-    ('insolite sport drôle when:3d',
-     "fr", "FR", "FR:fr", "funny"),
+    ('site:espn.com funny athlete interview when:5d',
+     "en-US", "US", "US:en", "funny"),
 
-    ('смешные моменты спорт when:3d',
-     "ru", "RU", "RU:ru", "funny"),
-
-    ('курьезы футбол when:3d',
-     "ru", "RU", "RU:ru", "funny"),
+    ('site:sports.yahoo.com funny fan moment when:5d',
+     "en-US", "US", "US:en", "funny"),
 
     # ======================================
-    # IMPORTANT SPORTS NEWS ONLY
+    # MAJOR SPORTS NEWS
     # ======================================
 
-    ('Champions League final results when:2d',
+    ('site:espn.com Champions League final result when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('site:skysports.com Premier League major result when:2d',
      "en-US", "GB", "GB:en", "sports"),
 
-    ('Premier League major match results when:2d',
+    ('site:bbc.com/sport World Cup result when:2d',
      "en-US", "GB", "GB:en", "sports"),
 
-    ('El Clasico match result when:2d',
-     "en-US", "ES", "ES:en", "sports"),
+    ('site:espn.com NBA Finals result when:2d',
+     "en-US", "US", "US:en", "sports"),
 
-    ('football derby major result when:2d',
+    ('site:espn.com UFC main event result when:2d',
+     "en-US", "US", "US:en", "sports"),
+
+    ('site:skysports.com Formula 1 winner when:2d',
      "en-US", "GB", "GB:en", "sports"),
 
-    ('World Cup important match result when:2d',
-     "en-US", "US", "US:en", "sports"),
+    ('site:varzesh3.ir نتیجه دربی when:2d',
+     "fa", "IR", "IR:fa", "sports"),
 
-    ('NBA playoffs major result when:2d',
-     "en-US", "US", "US:en", "sports"),
-
-    ('NBA Finals result when:2d',
-     "en-US", "US", "US:en", "sports"),
-
-    ('Grand Slam tennis final result when:2d',
-     "en-US", "US", "US:en", "sports"),
-
-    ('UFC main event result when:2d',
-     "en-US", "US", "US:en", "sports"),
-
-    ('major boxing title fight result when:2d',
-     "en-US", "US", "US:en", "sports"),
-
-    ('Formula 1 Grand Prix winner when:2d',
-     "en-US", "GB", "GB:en", "sports"),
-
-    ('major sports championship final result when:2d',
-     "en-US", "US", "US:en", "sports"),
+    ('site:tasnimnews.ir نتیجه مهم تیم ملی when:2d',
+     "fa", "IR", "IR:fa", "sports"),
 
     # ======================================
-    # 1XBET COMPANY NEWS
+    # COMPANY NEWS
     # ======================================
-
-    ('"1xBet" when:14d',
-     "en-US", "US", "US:en", "company"),
-
-    ('"1xBet" sponsorship when:14d',
-     "en-US", "US", "US:en", "company"),
 
     ('"1xBet" partnership when:14d',
      "en-US", "US", "US:en", "company"),
 
-    ('"1xBet" announcement when:14d',
+    ('"1xBet" sponsorship when:14d',
      "en-US", "US", "US:en", "company"),
 
     ('"1xBet" charity when:14d',
@@ -505,32 +390,14 @@ SEARCHES = [
     ('site:gamblinginsider.com "1xBet" when:14d',
      "en-US", "GB", "GB:en", "company"),
 
-    ('site:casinobeats.com "1xBet" when:14d',
-     "en-US", "GB", "GB:en", "company"),
-
     ('site:sigma.world "1xBet" when:14d',
      "en-US", "GB", "GB:en", "company"),
-
-    ('site:sbcamericas.com "1xBet" when:14d',
-     "en-US", "US", "US:en", "company"),
-
-    ('site:ghanaweb.com "1xBet" when:14d',
-     "en-US", "US", "US:en", "company"),
-
-    ('site:pulse.ug "1xBet" when:14d',
-     "en-US", "US", "US:en", "company"),
 
     ('"1xBet" новости when:14d',
      "ru", "RU", "RU:ru", "company"),
 
-    ('"1xBet" партнерство when:14d',
-     "ru", "RU", "RU:ru", "company"),
-
     ('"1xBet" noticias when:14d',
      "es", "ES", "ES:es", "company"),
-
-    ('"1xBet" notícias when:14d',
-     "pt-BR", "BR", "BR:pt", "company"),
 
     ('"1xBet" actualités when:14d',
      "fr", "FR", "FR:fr", "company")
@@ -544,16 +411,14 @@ SEARCHES = [
 def valid_url(url):
 
     try:
-
-        parsed = urlparse(url)
+        p = urlparse(url)
 
         return (
-            parsed.scheme in ("http", "https")
-            and bool(parsed.netloc)
+            p.scheme in ("http", "https")
+            and bool(p.netloc)
         )
 
     except Exception:
-
         return False
 
 
@@ -598,8 +463,7 @@ def normalize_title(title):
     }
 
     return set(
-        word
-        for word in title.split()
+        word for word in title.split()
         if word not in stop and len(word) > 2
     )
 
@@ -664,7 +528,6 @@ def canonical_url(url):
     ]
 
     query = urlencode(params)
-
     path = parsed.path.rstrip("/") or "/"
 
     return (
@@ -697,22 +560,14 @@ def load_history():
     }
 
     try:
-
-        with open(
-            HISTORY_FILE,
-            encoding="utf-8"
-        ) as f:
-
+        with open(HISTORY_FILE, encoding="utf-8") as f:
             old = json.load(f)
 
         if isinstance(old, list):
-
             result["keys"] = old
 
         elif isinstance(old, dict):
-
             for key in result:
-
                 value = old.get(key, [])
 
                 if isinstance(value, list):
@@ -742,21 +597,13 @@ def save_history(data):
         values = data.get(key, [])
 
         if key != "published_categories":
-
-            values = list(
-                dict.fromkeys(values)
-            )
+            values = list(dict.fromkeys(values))
 
         result[key] = values[-limit:]
 
     temp = HISTORY_FILE + ".tmp"
 
-    with open(
-        temp,
-        "w",
-        encoding="utf-8"
-    ) as f:
-
+    with open(temp, "w", encoding="utf-8") as f:
         json.dump(
             result,
             f,
@@ -764,60 +611,65 @@ def save_history(data):
             indent=2
         )
 
-    os.replace(
-        temp,
-        HISTORY_FILE
-    )
+    os.replace(temp, HISTORY_FILE)
 
-
-# ==========================================
-# CATEGORY QUOTA
-# ==========================================
 
 def preferred_category(history):
 
     categories = history.get(
-        "published_categories",
-        []
+        "published_categories", []
     )
 
-    # New tracking starts with a fresh five-post cycle.
-    # Each cycle reserves four slots for comedy.
+    position = len(categories) % 5
 
-    cycle_position = len(categories) % 5
-
-    if cycle_position < 4:
+    if position < 4:
         return "funny"
 
     return "nonfunny"
 
 
 # ==========================================
-# RSS
+# MEDIA FROM RSS
 # ==========================================
 
-def rss_images(item):
+def rss_media(item):
 
     images = []
+    videos = []
 
     for element in item.iter():
 
         tag = element.tag.split("}")[-1].lower()
 
-        if tag in (
-            "thumbnail",
-            "content",
-            "enclosure"
-        ):
+        url = element.attrib.get("url", "")
 
-            url = element.attrib.get("url", "")
+        mime = element.attrib.get(
+            "type", ""
+        ).lower()
 
-            mime = element.attrib.get("type", "")
+        medium = element.attrib.get(
+            "medium", ""
+        ).lower()
 
-            if valid_url(url) and (
-                not mime or mime.startswith("image/")
+        if not valid_url(url):
+            continue
+
+        if tag == "thumbnail":
+            images.append(url)
+
+        elif tag in ("content", "enclosure"):
+
+            if (
+                mime.startswith("video/mp4")
+                or medium == "video"
+                or urlparse(url).path.lower().endswith(".mp4")
             ):
+                videos.append(url)
 
+            elif (
+                mime.startswith("image/")
+                or medium == "image"
+            ):
                 images.append(url)
 
     for child in item:
@@ -836,15 +688,19 @@ def rss_images(item):
                 if valid_url(url):
                     images.append(url)
 
-    return list(
-        dict.fromkeys(images)
+    return (
+        list(dict.fromkeys(images)),
+        list(dict.fromkeys(videos))
     )
 
+
+# ==========================================
+# COLLECT NEWS
+# ==========================================
 
 def collect_news():
 
     articles = {}
-
     now = datetime.now(timezone.utc)
 
     for query, hl, gl, ceid, category in SEARCHES:
@@ -852,9 +708,7 @@ def collect_news():
         url = (
             "https://news.google.com/rss/search"
             f"?q={quote(query)}"
-            f"&hl={hl}"
-            f"&gl={gl}"
-            f"&ceid={ceid}"
+            f"&hl={hl}&gl={gl}&ceid={ceid}"
         )
 
         try:
@@ -866,9 +720,7 @@ def collect_news():
 
             response.raise_for_status()
 
-            root = ET.fromstring(
-                response.content
-            )
+            root = ET.fromstring(response.content)
 
             entries = root.findall(".//item")
 
@@ -886,7 +738,6 @@ def collect_news():
                 for child in item:
 
                     name = child.tag.split("}")[-1]
-
                     values[name] = child.text or ""
 
                 title = clean_text(
@@ -920,7 +771,6 @@ def collect_news():
                     )
 
                     if pub.tzinfo is None:
-
                         pub = pub.replace(
                             tzinfo=timezone.utc
                         )
@@ -950,7 +800,7 @@ def collect_news():
                     if pub < now - timedelta(days=14):
                         continue
 
-                images = rss_images(item)
+                images, videos = rss_media(item)
 
                 if link not in articles:
 
@@ -960,23 +810,28 @@ def collect_news():
                         "link": link,
                         "date": pub,
                         "images": images,
+                        "videos": videos,
                         "category": category
                     }
 
                 else:
 
-                    articles[link]["images"] = list(
+                    old = articles[link]
+
+                    old["images"] = list(
                         dict.fromkeys(
-                            articles[link]["images"] + images
+                            old["images"] + images
                         )
                     )
 
-                    # Prefer funny classification when a story
-                    # appears in both funny and sports searches.
+                    old["videos"] = list(
+                        dict.fromkeys(
+                            old["videos"] + videos
+                        )
+                    )
 
                     if category == "funny":
-
-                        articles[link]["category"] = "funny"
+                        old["category"] = "funny"
 
         except Exception as e:
 
@@ -1037,7 +892,170 @@ def resolve_news_url(url):
 
 
 # ==========================================
-# IMAGE FILTER
+# PAGE MEDIA
+# ==========================================
+
+def page_media(url):
+
+    images = []
+    videos = []
+
+    try:
+
+        response = SESSION.get(
+            url,
+            timeout=25
+        )
+
+        response.raise_for_status()
+
+        if "html" not in response.headers.get(
+            "Content-Type", ""
+        ).lower():
+            return images, videos
+
+        soup = BeautifulSoup(
+            response.content[:1500000],
+            "html.parser"
+        )
+
+        for tag in soup.find_all("meta"):
+
+            name = (
+                tag.get("property")
+                or tag.get("name")
+                or ""
+            ).lower()
+
+            value = tag.get(
+                "content", ""
+            ).strip()
+
+            if not value:
+                continue
+
+            media_url = urljoin(
+                response.url,
+                html.unescape(value)
+            )
+
+            if not valid_url(media_url):
+                continue
+
+            if name in (
+                "og:image",
+                "og:image:url",
+                "og:image:secure_url",
+                "twitter:image"
+            ):
+                images.append(media_url)
+
+            if name in (
+                "og:video",
+                "og:video:url",
+                "og:video:secure_url",
+                "twitter:player:stream"
+            ):
+                videos.append(media_url)
+
+        for video in soup.find_all("video"):
+
+            src = video.get("src", "")
+
+            if src:
+                videos.append(
+                    urljoin(response.url, src)
+                )
+
+            for source in video.find_all("source"):
+
+                src = source.get("src", "")
+
+                if src:
+                    videos.append(
+                        urljoin(response.url, src)
+                    )
+
+        for script in soup.find_all(
+            "script",
+            type="application/ld+json"
+        ):
+
+            try:
+                data = json.loads(
+                    script.string or script.get_text()
+                )
+            except (ValueError, TypeError):
+                continue
+
+            def visit(value):
+
+                if isinstance(value, list):
+
+                    for x in value:
+                        visit(x)
+
+                elif isinstance(value, dict):
+
+                    types = value.get("@type", "")
+
+                    if not isinstance(types, list):
+                        types = [types]
+
+                    if any(
+                        "Article" in str(t)
+                        for t in types
+                    ):
+
+                        img = value.get("image", [])
+
+                        if not isinstance(img, list):
+                            img = [img]
+
+                        for x in img:
+
+                            if isinstance(x, dict):
+                                x = x.get("url", "")
+
+                            if isinstance(x, str):
+                                images.append(
+                                    urljoin(response.url, x)
+                                )
+
+                    if "VideoObject" in types:
+
+                        video_url = value.get(
+                            "contentUrl", ""
+                        )
+
+                        if video_url:
+                            videos.append(
+                                urljoin(
+                                    response.url,
+                                    video_url
+                                )
+                            )
+
+                    if "@graph" in value:
+                        visit(value["@graph"])
+
+            visit(data)
+
+    except Exception as e:
+
+        log.warning(
+            "PAGE MEDIA ERROR: %s",
+            str(e)[:150]
+        )
+
+    return (
+        list(dict.fromkeys(images)),
+        list(dict.fromkeys(videos))
+    )
+
+
+# ==========================================
+# IMAGE DOWNLOAD
 # ==========================================
 
 def bad_image(url):
@@ -1066,141 +1084,6 @@ def bad_image(url):
         )
     )
 
-
-# ==========================================
-# PAGE IMAGES
-# ==========================================
-
-def page_images(url):
-
-    images = []
-
-    try:
-
-        response = SESSION.get(
-            url,
-            timeout=25
-        )
-
-        response.raise_for_status()
-
-        if "html" not in response.headers.get(
-            "Content-Type", ""
-        ).lower():
-            return []
-
-        soup = BeautifulSoup(
-            response.content[:1500000],
-            "html.parser"
-        )
-
-        for tag in soup.find_all("meta"):
-
-            name = (
-                tag.get("property")
-                or tag.get("name")
-                or ""
-            ).lower()
-
-            if name in (
-                "og:image",
-                "og:image:url",
-                "og:image:secure_url",
-                "twitter:image",
-                "twitter:image:src"
-            ):
-
-                value = tag.get(
-                    "content", ""
-                ).strip()
-
-                if value:
-
-                    image_url = urljoin(
-                        response.url,
-                        html.unescape(value)
-                    )
-
-                    if not bad_image(image_url):
-                        images.append(image_url)
-
-        for script in soup.find_all(
-            "script",
-            type="application/ld+json"
-        ):
-
-            try:
-
-                data = json.loads(
-                    script.string or script.get_text()
-                )
-
-            except (ValueError, TypeError):
-                continue
-
-            def visit(value):
-
-                if isinstance(value, list):
-
-                    for x in value:
-                        visit(x)
-
-                elif isinstance(value, dict):
-
-                    types = value.get(
-                        "@type", ""
-                    )
-
-                    if not isinstance(types, list):
-                        types = [types]
-
-                    if any(
-                        "Article" in str(t)
-                        for t in types
-                    ):
-
-                        img = value.get(
-                            "image", []
-                        )
-
-                        if not isinstance(img, list):
-                            img = [img]
-
-                        for x in img:
-
-                            if isinstance(x, dict):
-                                x = x.get("url", "")
-
-                            if isinstance(x, str):
-
-                                image_url = urljoin(
-                                    response.url,
-                                    x
-                                )
-
-                                if not bad_image(image_url):
-                                    images.append(image_url)
-
-                    if "@graph" in value:
-                        visit(value["@graph"])
-
-            visit(data)
-
-    except Exception as e:
-
-        log.warning(
-            "PAGE IMAGE ERROR: %s",
-            str(e)[:150]
-        )
-
-    return list(
-        dict.fromkeys(images)
-    )
-
-
-# ==========================================
-# DOWNLOAD IMAGE
-# ==========================================
 
 def download_image(url, referer=None):
 
@@ -1284,40 +1167,121 @@ def download_image(url, referer=None):
 
 
 # ==========================================
-# ARTICLE PHOTO
+# VIDEO DOWNLOAD
 # ==========================================
 
-def get_article_photo(article):
+def download_video(url, referer=None):
 
-    log.info(
-        "FINDING PHOTO: %s",
-        article["title"]
-    )
+    if not valid_url(url):
+        return None
+
+    # Only direct MP4 files are supported.
+    # Do not download embedded players or HLS streams.
+
+    path = urlparse(url).path.lower()
+
+    if not path.endswith(".mp4"):
+        return None
+
+    try:
+
+        headers = {}
+
+        if referer:
+            headers["Referer"] = referer
+
+        with SESSION.get(
+            url,
+            headers=headers,
+            timeout=35,
+            stream=True
+        ) as response:
+
+            response.raise_for_status()
+
+            content_type = response.headers.get(
+                "Content-Type", ""
+            ).lower()
+
+            if (
+                "video/mp4" not in content_type
+                and "application/octet-stream" not in content_type
+            ):
+                return None
+
+            size = response.headers.get(
+                "Content-Length"
+            )
+
+            if size and int(size) > MAX_VIDEO_BYTES:
+                return None
+
+            output = BytesIO()
+
+            for chunk in response.iter_content(
+                chunk_size=131072
+            ):
+
+                output.write(chunk)
+
+                if output.tell() > MAX_VIDEO_BYTES:
+                    return None
+
+        output.seek(0)
+
+        # Basic MP4 container validation.
+        header = output.read(32)
+
+        if b"ftyp" not in header:
+            return None
+
+        output.seek(0)
+
+        log.info(
+            "VIDEO DOWNLOADED: %s bytes",
+            output.getbuffer().nbytes
+        )
+
+        return output
+
+    except Exception as e:
+
+        log.warning(
+            "VIDEO ERROR: %s",
+            str(e)[:150]
+        )
+
+        return None
+
+
+# ==========================================
+# ARTICLE MEDIA
+# ==========================================
+
+def get_article_media(article):
 
     real_url = resolve_news_url(
         article["link"]
     )
 
-    candidates = [
-        ("RSS", u)
-        for u in article.get("images", [])
-    ]
+    images = list(article.get("images", []))
+    videos = list(article.get("videos", []))
 
     if real_url:
 
-        candidates.extend(
-            ("PAGE", u)
-            for u in page_images(real_url)
+        page_imgs, page_vids = page_media(
+            real_url
         )
 
-    seen = set()
+        images.extend(page_imgs)
+        videos.extend(page_vids)
 
-    for source, url in candidates:
+    images = list(dict.fromkeys(images))
+    videos = list(dict.fromkeys(videos))
 
-        if url in seen:
-            continue
+    photo = None
 
-        seen.add(url)
+    for url in images:
 
         photo = download_image(
             url,
@@ -1325,28 +1289,46 @@ def get_article_photo(article):
         )
 
         if photo:
+            break
+
+    if photo is None:
+
+        log.warning(
+            "NO VALID ARTICLE PHOTO"
+        )
+
+        return None, None, real_url
+
+    branded = add_watermark(photo)
+
+    if branded is None:
+        return None, None, real_url
+
+    # Prefer video only when a direct valid MP4 exists.
+    for url in videos:
+
+        video = download_video(
+            url,
+            referer=real_url
+        )
+
+        if video:
 
             log.info(
-                "PHOTO ACCEPTED FROM %s",
-                source
+                "REAL ARTICLE VIDEO ACCEPTED"
             )
 
-            branded = add_watermark(photo)
-
-            if branded is None:
-                return None, real_url
-
             return (
-                branded,
+                "video",
+                (video, branded),
                 real_url or article["link"]
             )
 
-    log.warning(
-        "NO VALID PHOTO: %s",
-        article["title"]
+    return (
+        "photo",
+        branded,
+        real_url or article["link"]
     )
-
-    return None, real_url
 
 
 # ==========================================
@@ -1354,127 +1336,86 @@ def get_article_photo(article):
 # ==========================================
 
 PROMPT = """
-You are a professional Persian sports comedy editor.
+You are a strict professional Persian sports editor.
 
-Your primary job is to find GENUINELY FUNNY,
-REAL and VERIFIED sports stories.
+The channel publishes:
+- 80 percent genuinely funny sports news
+- 20 percent major sports or company news
 
-The channel aims for approximately:
-80 percent sports comedy.
-20 percent major sports or company news.
+FUNNY CATEGORY:
 
-IMPORTANT:
-Do not force ordinary sports news to become comedy.
+Accept only real, verified and naturally
+funny sporting incidents.
 
-CATEGORIES:
+A funny headline alone is not enough.
 
-1. FUNNY
+The actual event must be genuinely amusing.
 
-Accept only stories with an inherently amusing
-real-world event.
+Give every funny item a comedy_score from 0 to 10.
 
-Examples of suitable themes:
-- Unexpected funny incidents during matches
-- Harmless funny mistakes
-- Amusing mascot moments
-- Funny but verified athlete reactions
-- Light-hearted fan moments
-- Unexpected funny sporting situations
-- Funny real interviews
-- Verified sporting bloopers
+Accept only comedy_score >= 8.
 
-Comedy must be genuinely entertaining.
+The score must reflect the real event,
+not your ability to write jokes.
 
-Write natural Persian with a clever,
-light-hearted and witty tone.
+Reject ordinary news, mildly amusing stories,
+forced humor, rumors and invented satire.
 
-Avoid childish, repetitive or forced jokes.
+Do not mock injuries, tragedies or people.
 
-Do not invent dialogue, quotes or incidents.
+Use natural, clever Persian humor.
 
-Do not humiliate or insult athletes or fans.
+Do not use laughing emojis in headlines.
 
-Do not use injuries, tragedies or discrimination
-as comedy.
+SPORTS CATEGORY:
 
-If a story is merely unusual but not actually
-funny, reject it.
+Accept only major results and important events:
+championship finals, major derbies,
+international tournaments and major achievements.
 
-2. SPORTS
+COMPANY CATEGORY:
 
-Accept ONLY major professional sports news.
-
-Examples:
-- Important championship finals
-- Major match results
-- Important derby results
-- Major tournament winners
-- Significant international matches
-- Major sporting achievements
-
-Reject ordinary daily match reports,
-minor results and generic fixtures.
-
-3. COMPANY
-
-Accept factual news involving 1xBet:
-- Sponsorships
-- Partnerships
-- Charity
-- Awards
-- Official announcements
-- Important company developments
+Accept verified factual 1xBet company news:
+partnerships, sponsorships, charity,
+awards and important announcements.
 
 GENERAL RULES:
 
 Use only facts supported by the supplied input.
 
-Never invent results, dates, names or statistics.
+Never invent dates, scores, quotes or statistics.
 
-Reject betting tips, odds, freebets,
-affiliate guides and gambling predictions.
+Reject betting predictions, odds,
+freebets and affiliate advertising guides.
 
-Reject unsupported claims.
-
-Avoid duplicates about the same event.
+Avoid duplicate reports about the same event.
 
 Write a short Persian headline.
 
 Write 2-4 Persian sentences.
 
-For FUNNY stories:
-Make the wording witty and genuinely amusing
-without changing the facts.
+For funny news, use witty but factual Persian.
 
-For SPORTS and COMPANY:
-Use a professional factual news tone.
+For sports and company news, use a professional tone.
 
 Never insert 1xBet into unrelated sports news.
-
-For sports results, require confirmed results.
-
-For upcoming events, require a supported date.
 
 Return ONLY a JSON array.
 
 Each object must contain:
-i, skip, dup, title, text, reason, event_key
+i, skip, dup, title, text,
+reason, event_key, comedy_score, verified
 
-For event_key:
-Create a stable identifier based on the
-underlying real event, participants and date.
+Use JSON booleans for skip, dup and verified.
 
-Use the same event_key for reports
-about the same underlying event.
+For funny stories:
+verified=true only when the supplied information
+clearly supports the actual incident.
 
-Do not include publisher names in event_key.
+Create a stable event_key using the real event,
+participants and date, not publisher names.
 
-Use JSON booleans for skip and dup.
-
-If insufficient information exists,
-set skip=true.
-
-Do not provide gambling recommendations.
+If information is insufficient, skip the item.
 """
 
 
@@ -1532,12 +1473,6 @@ def gemini(items):
                 )
 
                 if not response.ok:
-
-                    log.warning(
-                        "GEMINI ERROR: %s",
-                        response.text[:200]
-                    )
-
                     continue
 
                 text = response.json()[
@@ -1558,7 +1493,7 @@ def gemini(items):
             except Exception as e:
 
                 log.warning(
-                    "GEMINI FAILED: %s",
+                    "GEMINI ERROR: %s",
                     str(e)[:150]
                 )
 
@@ -1574,28 +1509,23 @@ def gemini(items):
 
 def build_caption(title, body, source, category):
 
+    # No laughing emoji for funny news.
     if category == "funny":
 
-        header = "😂 " + title.strip()
-
+        header = title.strip()
         hashtag = "#طنز_ورزشی"
-
         source_line = ""
 
     elif category == "sports":
 
         header = "🏆 " + title.strip()
-
         hashtag = "#اخبار_ورزشی"
-
         source_line = ""
 
     else:
 
         header = "📰 " + title.strip()
-
         hashtag = "#1xBet #اخبار"
-
         source_line = "\n\n📰 منبع: " + source
 
     footer = (
@@ -1633,7 +1563,7 @@ def build_caption(title, body, source, category):
 # TELEGRAM
 # ==========================================
 
-def send_post(photo, title, body, source, category):
+def send_post(media_type, media, title, body, source, category):
 
     caption = build_caption(
         title,
@@ -1653,24 +1583,72 @@ def send_post(photo, title, body, source, category):
         ]
     }
 
-    photo.seek(0)
+    data = {
+        "chat_id": CHANNEL,
+        "caption": caption,
+        "reply_markup": json.dumps(
+            keyboard,
+            ensure_ascii=False
+        )
+    }
 
     try:
 
+        if media_type == "video":
+
+            video, cover = media
+
+            video.seek(0)
+            cover.seek(0)
+
+            # Video is sent unchanged.
+            # Branded cover is supplied separately.
+            response = SESSION.post(
+                f"https://api.telegram.org/bot{TOKEN}/sendVideo",
+                data={
+                    **data,
+                    "supports_streaming": "true",
+                    "cover": "attach://cover_image"
+                },
+                files={
+                    "video": (
+                        "news.mp4",
+                        video,
+                        "video/mp4"
+                    ),
+                    "cover_image": (
+                        "cover.jpg",
+                        cover,
+                        "image/jpeg"
+                    )
+                },
+                timeout=120
+            )
+
+            result = response.json()
+
+            if response.ok and result.get("ok"):
+
+                log.info("TELEGRAM VIDEO SUCCESS")
+                return True
+
+            log.warning(
+                "VIDEO SEND FAILED: %s",
+                str(result)[:250]
+            )
+
+            # Fall back to the branded article photo.
+            media = cover
+
+        media.seek(0)
+
         response = SESSION.post(
             f"https://api.telegram.org/bot{TOKEN}/sendPhoto",
-            data={
-                "chat_id": CHANNEL,
-                "caption": caption,
-                "reply_markup": json.dumps(
-                    keyboard,
-                    ensure_ascii=False
-                )
-            },
+            data=data,
             files={
                 "photo": (
                     "news.jpg",
-                    photo,
+                    media,
                     "image/jpeg"
                 )
             },
@@ -1681,8 +1659,7 @@ def send_post(photo, title, body, source, category):
 
         if response.ok and result.get("ok"):
 
-            log.info("TELEGRAM POST SUCCESS")
-
+            log.info("TELEGRAM PHOTO SUCCESS")
             return True
 
         log.error(
@@ -1707,7 +1684,7 @@ def send_post(photo, title, body, source, category):
 def main():
 
     log.info(
-        "START: PERSIAN SPORTS COMEDY BOT"
+        "START: VERIFIED PERSIAN SPORTS NEWS BOT"
     )
 
     if not GEMINI_KEY:
@@ -1722,17 +1699,9 @@ def main():
 
     articles = collect_news()
 
-    published_keys = set(
-        history["keys"]
-    )
-
-    rejected_keys = set(
-        history["rejected"]
-    )
-
-    published_urls = set(
-        history["published_urls"]
-    )
+    published_keys = set(history["keys"])
+    rejected_keys = set(history["rejected"])
+    published_urls = set(history["published_urls"])
 
     candidates = []
 
@@ -1781,9 +1750,7 @@ def main():
 
     if preferred == "funny":
 
-        candidates = (
-            funny_candidates[:MAX_CANDIDATES]
-        )
+        candidates = funny_candidates[:MAX_CANDIDATES]
 
     else:
 
@@ -1798,11 +1765,7 @@ def main():
     )
 
     if not candidates:
-
-        log.info(
-            "NO SUITABLE CANDIDATES FOR CURRENT QUOTA"
-        )
-
+        log.info("NO SUITABLE NEWS")
         return
 
     items = []
@@ -1820,9 +1783,7 @@ def main():
     result = gemini(items)
 
     if result is None:
-
         log.error("GEMINI FAILED")
-
         return
 
     translated = {
@@ -1834,11 +1795,9 @@ def main():
 
     posted = 0
     rejected = 0
-    no_photo = 0
+    no_media = 0
 
-    used_event_keys = set(
-        history["event_keys"]
-    )
+    used_event_keys = set(history["event_keys"])
 
     for i, article in enumerate(candidates):
 
@@ -1847,16 +1806,11 @@ def main():
         if not item:
             continue
 
-        reason = str(
-            item.get("reason", "")
-        )
-
         log.info(
-            "GEMINI DECISION %s: skip=%s dup=%s reason=%s",
+            "GEMINI DECISION %s: skip=%s reason=%s",
             i,
             item.get("skip"),
-            item.get("dup"),
-            reason[:150]
+            str(item.get("reason", ""))[:150]
         )
 
         if item.get("skip") or item.get("dup"):
@@ -1864,12 +1818,36 @@ def main():
             rejected += 1
 
             if not DRY_RUN:
-
                 history["rejected"].append(
                     article["link"]
                 )
 
             continue
+
+        if article["category"] == "funny":
+
+            try:
+                comedy_score = int(
+                    item.get("comedy_score", 0)
+                )
+            except (TypeError, ValueError):
+                comedy_score = 0
+
+            verified = item.get("verified") is True
+
+            log.info(
+                "COMEDY SCORE=%s VERIFIED=%s",
+                comedy_score,
+                verified
+            )
+
+            if comedy_score < MIN_COMEDY_SCORE:
+                rejected += 1
+                continue
+
+            if not verified:
+                rejected += 1
+                continue
 
         title = str(
             item.get("title") or ""
@@ -1883,63 +1861,48 @@ def main():
             item.get("event_key") or ""
         ).strip().lower()
 
+        # Remove laughing emojis from generated headlines.
+        if article["category"] == "funny":
+
+            title = re.sub(
+                r"[😂🤣😅😆😁😄😃😀]",
+                "",
+                title
+            ).strip()
+
         if len(title) < 10 or len(body) < 50:
-
             rejected += 1
-
             continue
 
-        if is_similar(
-            title,
-            history["titles"]
-        ):
-
+        if is_similar(title, history["titles"]):
             rejected += 1
-
             continue
 
         if not event_key:
-
-            log.warning(
-                "EVENT WITHOUT EVENT KEY"
-            )
-
             rejected += 1
-
             continue
 
         event_hash = hash_value(event_key)
 
         if event_hash in used_event_keys:
-
-            log.info(
-                "SKIPPED DUPLICATE EVENT"
-            )
-
             rejected += 1
-
             continue
 
-        photo, real_url = get_article_photo(
+        media_type, media, real_url = get_article_media(
             article
         )
 
-        if photo is None:
+        if media is None:
 
-            no_photo += 1
-
+            no_media += 1
             continue
 
         source = real_url or article["link"]
 
-        canonical_source = canonical_url(
-            source
-        )
+        canonical_source = canonical_url(source)
 
         if canonical_source in published_urls:
-
             rejected += 1
-
             continue
 
         try:
@@ -1952,7 +1915,6 @@ def main():
             )
 
         except ValueError:
-
             continue
 
         log.info(
@@ -1960,16 +1922,19 @@ def main():
             preview
         )
 
+        log.info(
+            "MEDIA TYPE: %s",
+            media_type
+        )
+
         if DRY_RUN:
 
-            log.info(
-                "DRY RUN: NO POST SENT"
-            )
-
+            log.info("DRY RUN: NO POST SENT")
             break
 
         success = send_post(
-            photo,
+            media_type,
+            media,
             title,
             body,
             source,
@@ -1982,9 +1947,7 @@ def main():
                 article["link"]
             )
 
-            history["titles"].append(
-                title
-            )
+            history["titles"].append(title)
 
             history["published_urls"].append(
                 canonical_source
@@ -1998,13 +1961,8 @@ def main():
                 article["category"]
             )
 
-            used_event_keys.add(
-                event_hash
-            )
-
-            published_urls.add(
-                canonical_source
-            )
+            used_event_keys.add(event_hash)
+            published_urls.add(canonical_source)
 
             save_history(history)
 
@@ -2019,19 +1977,16 @@ def main():
                 break
 
     if not DRY_RUN:
-
         save_history(history)
 
     log.info(
-        "FINAL RESULT: posted=%s rejected=%s no_photo=%s",
+        "FINAL RESULT: posted=%s rejected=%s no_media=%s",
         posted,
         rejected,
-        no_photo
+        no_media
     )
 
-    log.info(
-        "BOT FINISHED"
-    )
+    log.info("BOT FINISHED")
 
 
 if __name__ == "__main__":
