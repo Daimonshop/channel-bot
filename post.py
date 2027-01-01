@@ -219,7 +219,7 @@ def add_logo(path):
         return None
     out = path.with_name("sports_1xbet.mp4")
     # Map the filtered video stream ([v]), not the unfiltered original input.
-    fc = "[1:v]crop=iw:110:0:155,scale=140:-1[logo];[0:v][logo]overlay=W-w-18:18:format=auto[v]"
+    fc = "[1:v]crop=iw:103:0:157,scale=140:-1[logo];[0:v][logo]overlay=W-w-18:18:format=auto[v]"
     cmd = ["ffmpeg","-y","-i",str(path),"-i",str(LOGO_FILE),"-filter_complex",fc,
            "-map","[v]","-map","0:a?","-c:v","libx264","-preset","veryfast","-crf","22",
            "-c:a","aac","-b:a","128k","-movflags","+faststart",str(out)]
