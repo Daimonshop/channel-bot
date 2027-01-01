@@ -150,11 +150,15 @@ def main():
     keys = load_history()
     cfile = cookie_file()
     sent = False
+    scanned_profiles = 0
+    scan_errors = []
     try:
         for profile in ACCOUNTS:
             try:
                 entries = get_entries(profile, cfile)
+                scanned_profiles += 1
             except Exception as exc:
+                scan_errors.append(f"{profile}: {str(exc)[:180]}")
                 log("Profile scan failed:", profile, str(exc)[:250])
                 continue
 
@@ -192,6 +196,13 @@ def main():
     finally:
         if cfile and os.path.exists(cfile):
             os.remove(cfile)
+
+    if scanned_profiles == 0:
+        details = " | ".join(scan_errors) or "No profile data returned."
+        raise RuntimeError(
+            "Could not scan either Instagram profile. If Instagram requires login, "
+            "add an INSTAGRAM_COOKIES repository secret. Details: " + details
+        )
 
     if not sent:
         log("No new video posted in this run.")
