@@ -57,6 +57,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
           VIDEO_CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+          ONE_XBET_URL: ${{ secrets.ONE_XBET_URL }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
         run: python -u post.py
 
