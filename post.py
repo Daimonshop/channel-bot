@@ -216,11 +216,8 @@ def add_logo(path):
     return None
 
 def caption(item):
-    title = str(item.get("title") or "").replace("<", "").replace(">", "").strip()
-    # No source, creator, license, archive, or video-page links in the Telegram caption.
-    description = "🎥 یک لحظه جذاب ورزشی؛ هیجان ورزش را دنبال کن!"
-    if title:
-        description += "\n" + title[:160]
+    # Keep captions minimal: short Persian text and only the requested 1xBet entry link.
+    description = "🎥 لحظه‌ای هیجان‌انگیز از دنیای ورزش!"
     if ONE_XBET_URL:
         description += "\n\nورود به وان ایکس: " + ONE_XBET_URL
     return description[:1024]
