@@ -37,11 +37,23 @@ def save_history(history):
 def key(url): return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
 def license_ok(value):
-    raw = str(value or "").lower()
-    if any(x in raw for x in ("noncommercial", "by-nc", "by-nd", "noderivatives")):
+    raw = str(value or "").lower().replace("_", "-")
+    # Reject restrictive Creative Commons variants before checking the base license.
+    if any(x in raw for x in ("noncommercial", "non-commercial", "by-nc", "by-nd", "no derivatives", "noderivatives")):
         return False
-    v = raw.replace(" ", "").replace("-", "")
-    return any(x in v for x in ("creativecommons.org/licenses/by/", "creativecommons.org/licenses/by-sa/", "creativecommons.org/publicdomain/zero", "creativecommons.org/publicdomain/mark", "publicdomain", "ccby", "cc0"))
+    compact = raw.replace(" ", "").replace("-", "")
+    return (
+        "creativecommons.org/licenses/by/" in raw
+        or "creativecommons.org/licenses/by-sa/" in raw
+        or "creativecommons.org/publicdomain/zero" in raw
+        or "creativecommons.org/publicdomain/mark" in raw
+        or "publicdomain" in compact
+        or "ccby" in compact
+        or "cc0" in compact
+        or "attribution 4.0" in raw
+        or "attribution 3.0" in raw
+        or "attribution-sharealike" in raw
+    )
 
 def search_archive():
     query = 'mediatype:movies AND (subject:sports OR subject:football OR subject:basketball OR subject:skateboarding OR subject:tennis OR subject:athletics OR title:sports)'
