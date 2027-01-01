@@ -1,11 +1,10 @@
-name: Instagram Video Publisher
+name: Sports Funny Moments Publisher
 
 on:
   schedule:
-    # Every hour from 08:17 through 23:17 Tehran time.
-    - cron: "17 8-23 * * *"
-      timezone: "Asia/Tehran"
-
+    # Every hour from 08:17 to 23:17 Asia/Tehran.
+    # GitHub Actions cron uses UTC; Tehran is UTC+3:30.
+    - cron: "47 4-19 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -18,14 +17,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: instagram-video-publisher
+  group: sports-funny-moments-publisher
   cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,33 +43,32 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Check required settings
+      - name: Check Telegram settings
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
         run: |
-          test -n "$TELEGRAM_TOKEN" || (echo "Missing TELEGRAM_TOKEN secret" && exit 1)
-          test -n "$CHANNEL_ID" || (echo "Missing CHANNEL_ID secret" && exit 1)
-          echo "Telegram settings are present."
+          test -n "$TELEGRAM_TOKEN" || (echo "ERROR: TELEGRAM_TOKEN secret is missing" && exit 1)
+          test -n "$CHANNEL_ID" || (echo "ERROR: CHANNEL_ID secret is missing" && exit 1)
+          echo "Telegram secrets are configured."
 
-      - name: Run Instagram video publisher
+      - name: Run sports video publisher
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
           VIDEO_CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
-          INSTAGRAM_COOKIES: ${{ secrets.INSTAGRAM_COOKIES }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
-        run: |
-          python -u tgclips.py
+        run: python -u post.py
 
-      - name: Save Instagram publishing history
+      - name: Save posting history
         if: ${{ success() && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false) }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tgclips_sent.json
+          git add goals_sent.json
           if ! git diff --cached --quiet; then
-            git commit -m "Update Instagram video publishing history"
+            git commit -m "Update sports video posting history"
             git pull --rebase
             git push
           else
