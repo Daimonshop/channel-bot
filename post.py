@@ -59,7 +59,7 @@ def license_ok(value):
 def search_archive():
     # Ask the Archive search index for explicitly licensed items instead of
     # scanning arbitrary sports videos and hoping their metadata contains rights.
-    query = 'mediatype:movies AND (title:goal OR title:dunk OR title:knockout OR title:rally OR title:matchpoint OR title:finish OR title:save OR title:slam OR title:race OR title:trick OR title:final OR title:winning OR subject:goal OR subject:dunk OR subject:knockout OR subject:rally OR subject:matchpoint OR subject:finish OR subject:save OR subject:slam OR subject:race OR subject:trick) AND (licenseurl:http*by* OR licenseurl:http*zero* OR licenseurl:http*mark*)'
+    query = 'mediatype:movies AND (subject:sports OR subject:football OR subject:soccer OR subject:basketball OR subject:volleyball OR subject:tennis OR subject:cricket OR subject:rugby OR subject:ice hockey OR subject:motorsport OR subject:skateboarding OR subject:swimming OR subject:boxing OR subject:athletics OR subject:cycling OR subject:baseball OR subject:handball OR subject:wrestling OR subject:badminton) AND (licenseurl:http*by* OR licenseurl:http*zero* OR licenseurl:http*mark*)'
     params = {"q":query,"fl[]":["identifier","title","creator","licenseurl"],"rows":120,"page":1,"output":"json"}
     items = []
     try:
@@ -103,8 +103,7 @@ def search_archive():
             )
             if any(term in sports_text for term in unwanted_terms):
                 continue
-            if not any(term in sports_text for term in action_terms):
-                continue
+            # Sports metadata can be generic; keep eligible match footage while excluding news/interviews above.
             # Archive.org search records often omit license fields; read the item metadata first.
             license_parts = []
             indexed_license = doc.get("licenseurl")
@@ -146,7 +145,7 @@ def search_commons():
     session.headers.update({"User-Agent":UA,"Accept":"application/json"})
     found = {}
     params = {"action":"query","format":"json","generator":"search","gsrnamespace":6,
-        "gsrsearch":"filemime:video (goal OR dunk OR knockout OR rally OR matchpoint OR finish OR save OR slam OR race OR trick) (football OR basketball OR tennis OR athletics OR volleyball OR hockey)",
+        "gsrsearch":"filemime:video (football OR soccer OR basketball OR tennis OR volleyball OR hockey OR athletics OR motorsport OR boxing OR rugby)",
         "gsrlimit":30,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata"}
     try:
         response = session.get(API,params=params,timeout=35)
