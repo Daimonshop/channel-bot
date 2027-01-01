@@ -1,41 +1,15 @@
-name: 1xBet Sports Videos
+name: Instagram Video Publisher
 
 on:
   schedule:
-    - cron: "17 8 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "47 9 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "17 11 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "47 12 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "17 14 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "47 15 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "17 17 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "47 18 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "17 20 * * *"
-      timezone: "Asia/Tehran"
-
-    - cron: "47 21 * * *"
+    # Every hour from 08:17 through 23:17 Tehran time.
+    - cron: "17 8-23 * * *"
       timezone: "Asia/Tehran"
 
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Test only - no publishing"
+        description: "Test without publishing to Telegram"
         required: true
         type: boolean
         default: true
@@ -44,17 +18,15 @@ permissions:
   contents: write
 
 concurrency:
-  group: 1xbet-sports-videos
+  group: instagram-video-publisher
   cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
-
-    timeout-minutes: 30
+    timeout-minutes: 25
 
     steps:
-
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -64,44 +36,44 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -U "yt-dlp[default]" requests
+          python -m pip install "yt-dlp[default]" requests
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
-      - name: Run automatic sports video bot
+      - name: Check required settings
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+        run: |
+          test -n "$TELEGRAM_TOKEN" || (echo "Missing TELEGRAM_TOKEN secret" && exit 1)
+          test -n "$CHANNEL_ID" || (echo "Missing CHANNEL_ID secret" && exit 1)
+          echo "Telegram settings are present."
+
+      - name: Run Instagram video publisher
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+          VIDEO_CHANNEL_ID: ${{ secrets.CHANNEL_ID }}
+          INSTAGRAM_COOKIES: ${{ secrets.INSTAGRAM_COOKIES }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
         run: |
-          python post.py
+          python -u tgclips.py
 
-      - name: Save video history
+      - name: Save Instagram publishing history
         if: ${{ success() && (github.event_name != 'workflow_dispatch' || inputs.dry_run == false) }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          if [ -f goals_sent.json ]; then
-
-            git add goals_sent.json
-
-            if ! git diff --cached --quiet; then
-
-              git commit -m "Update sports video history"
-
-              git pull --rebase
-
-              git push
-
-            else
-
-              echo "No new videos"
-
-            fi
-
+          git add tgclips_sent.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update Instagram video publishing history"
+            git pull --rebase
+            git push
+          else
+            echo "No history changes to save."
           fi
