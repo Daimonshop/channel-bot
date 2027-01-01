@@ -80,30 +80,36 @@ def search_archive():
             mr.raise_for_status()
             data = mr.json()
             meta = data.get("metadata",{})
-            # Keep only clearly identifiable sports footage.
+            # Require a real highlight phrase in the item's TITLE. Generic sports labels
+            # are not enough: they caused gameplay, training and ordinary footage to post.
+            title_text = str(meta.get("title") or doc.get("title") or "").lower()
             subjects = meta.get("subject") or []
             if isinstance(subjects, str): subjects = [subjects]
-            sports_text = " ".join([str(meta.get("title") or doc.get("title") or "")] + [str(x) for x in subjects]).lower()
+            sports_text = " ".join([title_text] + [str(x) for x in subjects]).lower()
             if not any(term in sports_text for term in TERMS):
                 continue
-            # Prefer actual in-game action, not sports news, studio segments, or interviews.
             action_terms = (
-                "highlight", "highlights", "goal", "scored", "scoring", "dunk", "slam dunk",
-                "knockout", "tko", "submission", "match point", "matchpoint", "winning point",
-                "game winner", "buzzer beater", "last second", "final lap", "finish line",
-                "sprint finish", "overtake", "save", "penalty kick", "free kick", "bicycle kick",
-                "rally", "ace", "home run", "touchdown", "try", "tackle", "trick shot",
+                "highlight", "highlights", "best moments", "top moments", "goal", "scored",
+                "scoring", "dunk", "slam dunk", "knockout", "tko", "submission",
+                "match point", "matchpoint", "winning point", "game winner", "buzzer beater",
+                "last second", "final lap", "finish line", "sprint finish", "overtake",
+                "great save", "amazing save", "incredible save", "penalty kick", "free kick",
+                "bicycle kick", "rally", "ace", "home run", "touchdown", "trick shot",
                 "skill move", "spectacular", "record breaking", "world record"
             )
             unwanted_terms = (
-                "sports news", "news report", "news bulletin", "breaking news", "press conference",
-                "interview", "post-match interview", "commentary", "analysis", "preview",
-                "talk show", "podcast", "studio discussion", "transfer news", "rumours",
-                "rumors", "documentary", "biography", "training analysis"
+                "gameplay", "video game", "playstation", "sega", "sports news", "news report",
+                "news bulletin", "breaking news", "press conference", "interview",
+                "commentary", "analysis", "preview", "talk show", "podcast",
+                "studio discussion", "transfer news", "rumours", "rumors",
+                "documentary", "biography", "training", "practice", "tutorial"
             )
             if any(term in sports_text for term in unwanted_terms):
                 continue
-            # Sports metadata can be generic; keep eligible match footage while excluding news/interviews above.
+            # Crucial quality gate: the title itself must identify a highlight/action.
+            if not any(term in title_text for term in action_terms):
+                log.info("SKIP: no explicit highlight/action in title: %s", title_text[:100])
+                continue
             # Archive.org search records often omit license fields; read the item metadata first.
             license_parts = []
             indexed_license = doc.get("licenseurl")
