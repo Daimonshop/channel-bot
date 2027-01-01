@@ -279,20 +279,15 @@ def probe_video(path):
 
 
 def create_caption(info):
-    title = str(info.get("title") or "لحظه باحال ورزشی").strip()
+    title = str(info.get("title") or "لحظه جذاب ورزشی").strip()
     uploader = str(info.get("uploader") or info.get("channel") or "نامشخص")
     source = str(info.get("webpage_url") or info.get("_source_url") or "")
     return (
-        "لحظه جذاب ورزشی"
-        f"🎬 {title[:180]}
-"
-        f"📹 منبع: {uploader[:80]}
-"
-        f"🔗 لینک اصلی: {source[:500]}
-"
-        ""
+        "لحظه جذاب ورزشی\\n\\n"
+        f"{title[:220]}\\n"
+        f"منبع: {uploader[:80]}\\n"
+        f"لینک اصلی: {source[:500]}"
     )[:1024]
-
 
 def send_to_telegram(video_path, info):
     endpoint = f"https://api.telegram.org/bot{TOKEN}/sendVideo"
