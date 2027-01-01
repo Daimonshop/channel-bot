@@ -37,8 +37,10 @@ def save_history(history):
 def key(url): return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
 def license_ok(value):
-    v = str(value or "").lower().replace(" ", "").replace("-", "")
-    if any(x in v for x in ("noncommercial", "by-nc", "/by-nd", "noderivatives")): return False
+    raw = str(value or "").lower()
+    if any(x in raw for x in ("noncommercial", "by-nc", "by-nd", "noderivatives")):
+        return False
+    v = raw.replace(" ", "").replace("-", "")
     return any(x in v for x in ("creativecommons.org/licenses/by/", "creativecommons.org/licenses/by-sa/", "creativecommons.org/publicdomain/zero", "creativecommons.org/publicdomain/mark", "publicdomain", "ccby", "cc0"))
 
 def search_archive():
