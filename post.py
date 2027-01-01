@@ -22,7 +22,7 @@ DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
 
 HISTORY_FILE = Path("goals_sent.json")
 MIN_DURATION = 5
-MAX_DURATION = 90
+MAX_DURATION = 120
 MIN_WIDTH = 480
 MAX_SIZE = 45 * 1024 * 1024
 MIN_VIEWS = 5000
@@ -31,7 +31,13 @@ MAX_SEARCH_RESULTS = 20
 MAX_DETAILS = 45
 
 SEARCH_QUERIES = [
-    "funny sports moments compilation Creative Commons",
+    "best sports moments highlights Creative Commons",
+    "basketball amazing dunks and skills Creative Commons",
+    "tennis incredible rallies and shots Creative Commons",
+    "cricket amazing catches and moments Creative Commons",
+    "rugby amazing tries and moments Creative Commons",
+    "motorsport racing amazing overtakes Creative Commons",
+    "gymnastics and skateboarding amazing tricks Creative Commons",
     "football funny moments bloopers Creative Commons",
     "funniest football fails Creative Commons",
     "goalkeeper funny moments Creative Commons",
@@ -53,14 +59,14 @@ BLOCKED_WORDS = [
 
 SPORTS_WORDS = [
     "sport", "sports", "football", "soccer", "basketball",
-    "volleyball", "tennis", "goalkeeper", "referee", "athlete",
+    "volleyball", "tennis", "goalkeeper", "referee", "athlete", "rugby", "cricket", "motorsport", "racing", "gymnastics", "skateboarding", "swimming", "boxing", "hockey",
     "bloopers", "sports fails", "فوتبال", "بسکتبال", "والیبال",
     "تنیس", "ورزش", "گل", "داور",
 ]
 
 FUN_WORDS = [
     "funny", "hilarious", "fail", "fails", "bloopers", "crazy",
-    "unexpected", "amazing", "insane", "epic", "comedy",
+    "unexpected", "amazing", "insane", "epic", "comedy", "highlights", "skills", "goals", "saves", "dunks", "tricks", "celebrations", "incredible", "spectacular", "best moments",
     "خنده دار", "طنز", "سوتی", "باحال",
 ]
 
@@ -277,16 +283,14 @@ def create_caption(info):
     uploader = str(info.get("uploader") or info.get("channel") or "نامشخص")
     source = str(info.get("webpage_url") or info.get("_source_url") or "")
     return (
-        "😂 لحظه باحال و خنده‌دار ورزشی!
-
-"
+        "لحظه جذاب ورزشی"
         f"🎬 {title[:180]}
 "
         f"📹 منبع: {uploader[:80]}
 "
         f"🔗 لینک اصلی: {source[:500]}
 "
-        "🏅 برای لحظه‌های بیشتر همراه ما باشید."
+        ""
     )[:1024]
 
 
@@ -318,7 +322,7 @@ def send_to_telegram(video_path, info):
 
 
 def main():
-    log.info("SPORTS FUNNY MOMENTS BOT STARTED")
+    log.info("SPORTS HIGHLIGHTS BOT STARTED | no stickers")
     if not DRY_RUN and (not TOKEN or not CHANNEL):
         raise RuntimeError("Missing TELEGRAM_TOKEN or CHANNEL_ID GitHub secret.")
 
