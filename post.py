@@ -20,6 +20,17 @@ TOKEN = os.getenv("TELEGRAM_TOKEN", "").strip()
 CHANNEL = (os.getenv("CHANNEL_ID") or os.getenv("VIDEO_CHANNEL_ID") or "").strip()
 DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
 
+# Optional Netscape-format YouTube cookies supplied as a GitHub Actions secret.
+COOKIE_TEXT = os.getenv("YOUTUBE_COOKIES", "").strip()
+COOKIE_FILE = None
+if COOKIE_TEXT:
+    COOKIE_FILE = Path(tempfile.gettempdir()) / "youtube-cookies.txt"
+    COOKIE_FILE.write_text(COOKIE_TEXT + "\n", encoding="utf-8")
+    COOKIE_FILE.chmod(0o600)
+    log.info("YouTube cookies loaded from Actions secret.")
+else:
+    log.warning("YOUTUBE_COOKIES secret is not configured; YouTube may block automated access.")
+
 HISTORY_FILE = Path("goals_sent.json")
 MIN_DURATION = 5
 MAX_DURATION = 120
@@ -108,7 +119,9 @@ def search_videos():
             "extract_flat": True,
             "skip_download": True,
             "ignoreerrors": True,
+        **({"cookiefile": str(COOKIE_FILE)} if COOKIE_FILE else {}),
             "socket_timeout": 20,
+            **({"cookiefile": str(COOKIE_FILE)} if COOKIE_FILE else {}),
         }
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
@@ -239,6 +252,7 @@ def download_video(url, folder):
         "socket_timeout": 35,
         "retries": 3,
         "fragment_retries": 3,
+        **({"cookiefile": str(COOKIE_FILE)} if COOKIE_FILE else {}),
     }
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
