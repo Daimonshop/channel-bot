@@ -56,7 +56,9 @@ def search_commons():
                 terms_text = str((meta.get("UsageTerms") or {}).get("value") or "")
                 lic_url = str((meta.get("LicenseUrl") or {}).get("value") or "")
                 lic_text = (short + " " + terms_text + " " + lic_url).lower()
-                if not any(x in lic_text for x in ALLOWED):
+                compact_license = lic_text.replace(" ", "").replace("-", "")
+                has_noncommercial_or_noderivatives = ("nc" in compact_license or "nd" in compact_license)
+                if has_noncommercial_or_noderivatives or not any(x in lic_text for x in ALLOWED):
                     log.info("SKIP UNKNOWN/RESTRICTED LICENSE: %s", page.get("title", "")[:90])
                     continue
                 if int(info.get("size") or 0) > MAX_SIZE: continue
