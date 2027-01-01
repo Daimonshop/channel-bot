@@ -45,7 +45,7 @@ def license_ok(value):
 
 def search_archive():
     query = 'mediatype:movies AND (subject:sports OR subject:football OR subject:basketball OR subject:skateboarding OR subject:tennis OR subject:athletics OR title:sports)'
-    params = {"q":query,"fl[]":["identifier","title","licenseurl","rights","creator"],"rows":80,"page":1,"output":"json"}
+    params = {"q":query,"fl[]":["identifier","title","creator"],"rows":120,"page":1,"output":"json"}
     items = []
     try:
         response = SESSION.get(IA_SEARCH,params=params,timeout=35)
@@ -56,18 +56,24 @@ def search_archive():
         log.warning("INTERNET ARCHIVE SEARCH FAILED: %s",str(exc)[:180])
         return items
     random.shuffle(docs)
+    checked = 0
     for doc in docs:
         identifier = str(doc.get("identifier") or "")
         if not identifier: continue
-        lic = str(doc.get("licenseurl") or doc.get("rights") or "")
-        if not license_ok(lic): continue
         try:
             mr = SESSION.get(IA_META + quote(identifier,safe=""),timeout=30)
             mr.raise_for_status()
             data = mr.json()
             meta = data.get("metadata",{})
-            full_license = str(meta.get("licenseurl") or meta.get("rights") or lic)
-            if not license_ok(full_license): continue
+            # Archive.org search records often omit license fields; read the item metadata first.
+            license_parts = []
+            for field in ("licenseurl","rights","license","access-restricted-item"):
+                value = meta.get(field)
+                if isinstance(value,list): license_parts.extend(str(x) for x in value)
+                elif value: license_parts.append(str(value))
+            full_license = " | ".join(license_parts)
+            if not license_ok(full_license):
+                continue
             files = data.get("files",[])
             candidates = []
             for f in files:
@@ -87,6 +93,7 @@ def search_archive():
                 "size":size,"source":"Internet Archive"})
             if len(items) >= 35: break
         except Exception as exc:
+            checked += 1
             log.info("ARCHIVE ITEM SKIPPED %s: %s",identifier,str(exc)[:120])
     log.info("INTERNET ARCHIVE LICENSED VIDEOS: %d",len(items))
     return items
