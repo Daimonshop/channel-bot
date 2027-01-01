@@ -10,6 +10,7 @@ CHANNEL = (os.getenv("CHANNEL_ID") or os.getenv("VIDEO_CHANNEL_ID") or "").strip
 DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
 HISTORY_FILE = Path("goals_sent.json")
 LOGO_FILE = Path("1xbet_logo.png")
+ONE_XBET_URL = os.getenv("ONE_XBET_URL", "").strip()
 API = "https://commons.wikimedia.org/w/api.php"
 IA_SEARCH = "https://archive.org/advancedsearch.php"
 IA_META = "https://archive.org/metadata/"
@@ -79,6 +80,12 @@ def search_archive():
             mr.raise_for_status()
             data = mr.json()
             meta = data.get("metadata",{})
+            # Keep only clearly identifiable sports footage.
+            subjects = meta.get("subject") or []
+            if isinstance(subjects, str): subjects = [subjects]
+            sports_text = " ".join([str(meta.get("title") or doc.get("title") or "")] + [str(x) for x in subjects]).lower()
+            if not any(term in sports_text for term in TERMS):
+                continue
             # Archive.org search records often omit license fields; read the item metadata first.
             license_parts = []
             indexed_license = doc.get("licenseurl")
@@ -189,28 +196,34 @@ def probe(path):
 
 def add_logo(path):
     if not LOGO_FILE.exists():
-        log.error("LOGO FILE MISSING")
+        log.error("LOGO FILE MISSING: %s", LOGO_FILE)
         return None
     out = path.with_name("sports_1xbet.mp4")
-    fc = "[1:v]scale=150:-1[logo];[0:v][logo]overlay=W-w-24:24:format=auto"
+    # Map the filtered video stream ([v]), not the unfiltered original input.
+    fc = "[1:v]scale=240:-1[logo];[0:v][logo]overlay=W-w-24:24:format=auto[v]"
     cmd = ["ffmpeg","-y","-i",str(path),"-i",str(LOGO_FILE),"-filter_complex",fc,
-           "-map","0:v:0","-map","0:a?","-c:v","libx264","-preset","veryfast","-crf","23",
+           "-map","[v]","-map","0:a?","-c:v","libx264","-preset","veryfast","-crf","22",
            "-c:a","aac","-b:a","128k","-movflags","+faststart",str(out)]
     try:
         subprocess.run(cmd,capture_output=True,text=True,check=True,timeout=240)
-        return out if out.exists() and out.stat().st_size else None
+        if out.exists() and out.stat().st_size:
+            log.info("LOGO OVERLAY SUCCESS: %s bytes", out.stat().st_size)
+            return out
+        log.error("LOGO OUTPUT FILE WAS NOT CREATED")
     except Exception as exc:
-        log.warning("LOGO OVERLAY FAILED: %s",str(exc)[:200])
-        return None
+        detail = getattr(exc, "stderr", "") or str(exc)
+        log.warning("LOGO OVERLAY FAILED: %s", str(detail)[-900:])
+    return None
 
 def caption(item):
-    artist = str(item.get("artist") or "Wikimedia Commons").replace("<","").replace(">","")
-    lic = str(item.get("license") or "Creative Commons")
-    lic_url = str(item.get("license_url") or "")
-    return ("لحظه ورزشی\n\n" + str(item["title"])[:220] + "\nمنبع: " + str(item.get("source") or "Public archive") + "\nسازنده: " +
-            artist[:90] + "\nمجوز: " + lic[:90] + "\n" +
-            (("اطلاعات مجوز: " + lic_url[:200] + "\n") if lic_url else "") +
-            "لینک اصلی: " + str(item["page_url"])[:300])[:1024]
+    title = str(item.get("title") or "").replace("<", "").replace(">", "").strip()
+    # No source, creator, license, archive, or video-page links in the Telegram caption.
+    description = "🎥 یک لحظه جذاب ورزشی؛ هیجان ورزش را دنبال کن!"
+    if title:
+        description += "\n" + title[:160]
+    if ONE_XBET_URL:
+        description += "\n\nورود به وان ایکس: " + ONE_XBET_URL
+    return description[:1024]
 
 def send(path,item):
     try:
@@ -227,7 +240,7 @@ def send(path,item):
     return False
 
 def main():
-    log.info("SPORTS BOT STARTED | sources=Internet Archive + Wikimedia fallback | cookies=disabled")
+    log.info("SPORTS BOT STARTED | sports-only | short Persian caption | one 1xBet link | cookies=disabled")
     if not DRY_RUN and (not TOKEN or not CHANNEL): raise RuntimeError("Missing TELEGRAM_TOKEN or CHANNEL_ID secret")
     if not LOGO_FILE.exists(): raise RuntimeError("1xbet_logo.png missing from repository")
     history = load_history()
