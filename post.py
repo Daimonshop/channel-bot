@@ -283,11 +283,36 @@ def create_caption(info):
     uploader = str(info.get("uploader") or info.get("channel") or "نامشخص")
     source = str(info.get("webpage_url") or info.get("_source_url") or "")
     return (
-        "لحظه جذاب ورزشی\\n\\n"
-        f"{title[:220]}\\n"
-        f"منبع: {uploader[:80]}\\n"
+        "لحظه جذاب ورزشی\n\n"
+        f"{title[:220]}\n"
+        f"منبع: {uploader[:80]}\n"
         f"لینک اصلی: {source[:500]}"
     )[:1024]
+
+
+def add_1x_watermark(video_path):
+    output_path = video_path.with_name("sports_1x.mp4")
+    font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    video_filter = (
+        f"drawtext=fontfile={font_path}:text=1x:"
+        "fontcolor=white:fontsize=44:"
+        "box=1:boxcolor=0x00A650@0.88:boxborderw=12:"
+        "x=w-tw-24:y=24"
+    )
+    command = [
+        "ffmpeg", "-y", "-i", str(video_path),
+        "-vf", video_filter,
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        "-c:a", "aac", "-b:a", "128k",
+        "-movflags", "+faststart", str(output_path),
+    ]
+    try:
+        subprocess.run(command, capture_output=True, text=True, check=True, timeout=240)
+        if output_path.exists() and output_path.stat().st_size > 0:
+            return output_path
+    except Exception as exc:
+        log.warning("1X WATERMARK FAILED: %s", str(exc)[:200])
+    return None
 
 def send_to_telegram(video_path, info):
     endpoint = f"https://api.telegram.org/bot{TOKEN}/sendVideo"
@@ -335,6 +360,12 @@ def main():
             original = download_video(url, folder)
             if not original:
                 continue
+
+            watermarked = add_1x_watermark(original)
+            if not watermarked:
+                log.warning("SKIP: could not apply 1x watermark")
+                continue
+            original = watermarked
 
             metadata = probe_video(original)
             if not metadata:
