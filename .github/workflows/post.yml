@@ -66,7 +66,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add goals_sent.json
+          if [ ! -f goals_sent.json ]; then
+            echo "No posting history file was created; nothing to save."
+            exit 0
+          fi
+          git add -- goals_sent.json
           if ! git diff --cached --quiet; then
             git commit -m "Update sports video posting history"
             git pull --rebase
