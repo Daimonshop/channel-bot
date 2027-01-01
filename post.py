@@ -10,7 +10,7 @@ CHANNEL = (os.getenv("CHANNEL_ID") or os.getenv("VIDEO_CHANNEL_ID") or "").strip
 DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
 HISTORY_FILE = Path("goals_sent.json")
 LOGO_FILE = Path("1xbet_logo.png")
-ONE_XBET_URL = os.getenv("ONE_XBET_URL", "").strip()
+ONE_XBET_URL = os.getenv("ONE_XBET_URL", "").strip() or "https://refpa-78460.com/L?tag=d_982795m_1237c_&site=982795&ad=1237"
 API = "https://commons.wikimedia.org/w/api.php"
 IA_SEARCH = "https://archive.org/advancedsearch.php"
 IA_META = "https://archive.org/metadata/"
