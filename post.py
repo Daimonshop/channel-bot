@@ -200,7 +200,7 @@ def add_logo(path):
         return None
     out = path.with_name("sports_1xbet.mp4")
     # Map the filtered video stream ([v]), not the unfiltered original input.
-    fc = "[1:v]scale=240:-1[logo];[0:v][logo]overlay=W-w-24:24:format=auto[v]"
+    fc = "[1:v]crop=iw:110:0:155,scale=140:-1[logo];[0:v][logo]overlay=W-w-18:18:format=auto[v]"
     cmd = ["ffmpeg","-y","-i",str(path),"-i",str(LOGO_FILE),"-filter_complex",fc,
            "-map","[v]","-map","0:a?","-c:v","libx264","-preset","veryfast","-crf","22",
            "-c:a","aac","-b:a","128k","-movflags","+faststart",str(out)]
@@ -216,17 +216,15 @@ def add_logo(path):
     return None
 
 def caption(item):
-    # Keep captions minimal: short Persian text and only the requested 1xBet entry link.
-    description = "🎥 لحظه‌ای هیجان‌انگیز از دنیای ورزش!"
-    if ONE_XBET_URL:
-        description += "\n\nورود به وان ایکس: " + ONE_XBET_URL
-    return description[:1024]
+    # Keep the referral URL on a dedicated inline button, not in the caption.
+    return "🎥 لحظه‌ای هیجان‌انگیز از دنیای ورزش!"
 
 def send(path,item):
     try:
         with path.open("rb") as video:
             r = requests.post("https://api.telegram.org/bot"+TOKEN+"/sendVideo",
-                data={"chat_id":CHANNEL,"caption":caption(item),"supports_streaming":"true"},
+                data={"chat_id":CHANNEL,"caption":caption(item),"supports_streaming":"true",
+                      "reply_markup":json.dumps({"inline_keyboard":[[{"text":"ورود به وان ایکس","url":ONE_XBET_URL}]]},ensure_ascii=False)},
                 files={"video":(path.name,video,"video/mp4")},timeout=240)
         result = r.json()
         if r.ok and result.get("ok") is True:
