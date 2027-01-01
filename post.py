@@ -81,11 +81,14 @@ def search_archive():
             meta = data.get("metadata",{})
             # Archive.org search records often omit license fields; read the item metadata first.
             license_parts = []
+            indexed_license = doc.get("licenseurl")
+            if isinstance(indexed_license,list): license_parts.extend(str(x) for x in indexed_license)
+            elif indexed_license: license_parts.append(str(indexed_license))
             for field in ("licenseurl","rights","license","access-restricted-item"):
                 value = meta.get(field)
                 if isinstance(value,list): license_parts.extend(str(x) for x in value)
                 elif value: license_parts.append(str(value))
-            full_license = " | ".join(license_parts)
+            full_license = " | ".join(dict.fromkeys(license_parts))
             if not license_ok(full_license):
                 continue
             files = data.get("files",[])
