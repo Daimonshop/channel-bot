@@ -59,7 +59,7 @@ def license_ok(value):
 def search_archive():
     # Ask the Archive search index for explicitly licensed items instead of
     # scanning arbitrary sports videos and hoping their metadata contains rights.
-    query = 'mediatype:movies AND (subject:sports OR subject:football OR subject:basketball OR subject:skateboarding OR subject:tennis OR subject:athletics OR title:sports) AND (licenseurl:http*by* OR licenseurl:http*zero* OR licenseurl:http*mark*)'
+    query = 'mediatype:movies AND (title:goal OR title:dunk OR title:knockout OR title:rally OR title:matchpoint OR title:finish OR title:save OR title:slam OR title:race OR title:trick OR title:final OR title:winning OR subject:goal OR subject:dunk OR subject:knockout OR subject:rally OR subject:matchpoint OR subject:finish OR subject:save OR subject:slam OR subject:race OR subject:trick) AND (licenseurl:http*by* OR licenseurl:http*zero* OR licenseurl:http*mark*)'
     params = {"q":query,"fl[]":["identifier","title","creator","licenseurl"],"rows":120,"page":1,"output":"json"}
     items = []
     try:
@@ -85,6 +85,25 @@ def search_archive():
             if isinstance(subjects, str): subjects = [subjects]
             sports_text = " ".join([str(meta.get("title") or doc.get("title") or "")] + [str(x) for x in subjects]).lower()
             if not any(term in sports_text for term in TERMS):
+                continue
+            # Prefer actual in-game action, not sports news, studio segments, or interviews.
+            action_terms = (
+                "highlight", "highlights", "goal", "scored", "scoring", "dunk", "slam dunk",
+                "knockout", "tko", "submission", "match point", "matchpoint", "winning point",
+                "game winner", "buzzer beater", "last second", "final lap", "finish line",
+                "sprint finish", "overtake", "save", "penalty kick", "free kick", "bicycle kick",
+                "rally", "ace", "home run", "touchdown", "try", "tackle", "trick shot",
+                "skill move", "spectacular", "record breaking", "world record"
+            )
+            unwanted_terms = (
+                "sports news", "news report", "news bulletin", "breaking news", "press conference",
+                "interview", "post-match interview", "commentary", "analysis", "preview",
+                "talk show", "podcast", "studio discussion", "transfer news", "rumours",
+                "rumors", "documentary", "biography", "training analysis"
+            )
+            if any(term in sports_text for term in unwanted_terms):
+                continue
+            if not any(term in sports_text for term in action_terms):
                 continue
             # Archive.org search records often omit license fields; read the item metadata first.
             license_parts = []
@@ -127,7 +146,7 @@ def search_commons():
     session.headers.update({"User-Agent":UA,"Accept":"application/json"})
     found = {}
     params = {"action":"query","format":"json","generator":"search","gsrnamespace":6,
-        "gsrsearch":"filemime:video (football OR sports OR basketball OR skateboarding OR tennis OR athletics)",
+        "gsrsearch":"filemime:video (goal OR dunk OR knockout OR rally OR matchpoint OR finish OR save OR slam OR race OR trick) (football OR basketball OR tennis OR athletics OR volleyball OR hockey)",
         "gsrlimit":30,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata"}
     try:
         response = session.get(API,params=params,timeout=35)
