@@ -56,8 +56,10 @@ def license_ok(value):
     )
 
 def search_archive():
-    query = 'mediatype:movies AND (subject:sports OR subject:football OR subject:basketball OR subject:skateboarding OR subject:tennis OR subject:athletics OR title:sports)'
-    params = {"q":query,"fl[]":["identifier","title","creator"],"rows":120,"page":1,"output":"json"}
+    # Ask the Archive search index for explicitly licensed items instead of
+    # scanning arbitrary sports videos and hoping their metadata contains rights.
+    query = 'mediatype:movies AND (subject:sports OR subject:football OR subject:basketball OR subject:skateboarding OR subject:tennis OR subject:athletics OR title:sports) AND (licenseurl:http*by* OR licenseurl:http*zero* OR licenseurl:http*mark*)'
+    params = {"q":query,"fl[]":["identifier","title","creator","licenseurl"],"rows":120,"page":1,"output":"json"}
     items = []
     try:
         response = SESSION.get(IA_SEARCH,params=params,timeout=35)
