@@ -11,7 +11,11 @@ DRY_RUN = os.getenv("DRY_RUN", "false").lower() == "true"
 HISTORY_FILE = Path("goals_sent.json")
 LOGO_FILE = Path("1xbet_logo.png")
 API = "https://commons.wikimedia.org/w/api.php"
+IA_SEARCH = "https://archive.org/advancedsearch.php"
+IA_META = "https://archive.org/metadata/"
 UA = "DaimonSportsPublisher/1.0 (GitHub Actions; licensed media)"
+SESSION = requests.Session()
+SESSION.headers.update({"User-Agent": UA, "Accept": "application/json"})
 MIN_DURATION, MAX_DURATION, MIN_WIDTH = 4, 120, 480
 MAX_SIZE, MAX_POSTS = 45 * 1024 * 1024, 1
 TERMS = ["football","soccer","basketball","volleyball","tennis","cricket","rugby","ice hockey","motorsport","gymnastics","skateboarding","swimming","boxing","athletics","table tennis","cycling","baseball","handball","wrestling","badminton"]
@@ -32,55 +36,107 @@ def save_history(history):
 
 def key(url): return hashlib.sha256(url.encode("utf-8")).hexdigest()
 
+def license_ok(value):
+    v = str(value or "").lower().replace(" ", "").replace("-", "")
+    if any(x in v for x in ("noncommercial", "by-nc", "/by-nd", "noderivatives")): return False
+    return any(x in v for x in ("creativecommons.org/licenses/by/", "creativecommons.org/licenses/by-sa/", "creativecommons.org/publicdomain/zero", "creativecommons.org/publicdomain/mark", "publicdomain", "ccby", "cc0"))
+
+def search_archive():
+    query = 'mediatype:movies AND (subject:sports OR subject:football OR subject:basketball OR subject:skateboarding OR subject:tennis OR subject:athletics OR title:sports)'
+    params = {"q":query,"fl[]":["identifier","title","licenseurl","rights","creator"],"rows":80,"page":1,"output":"json"}
+    items = []
+    try:
+        response = SESSION.get(IA_SEARCH,params=params,timeout=35)
+        response.raise_for_status()
+        docs = response.json().get("response",{}).get("docs",[])
+        log.info("INTERNET ARCHIVE SEARCH RESULTS: %d",len(docs))
+    except Exception as exc:
+        log.warning("INTERNET ARCHIVE SEARCH FAILED: %s",str(exc)[:180])
+        return items
+    random.shuffle(docs)
+    for doc in docs:
+        identifier = str(doc.get("identifier") or "")
+        if not identifier: continue
+        lic = str(doc.get("licenseurl") or doc.get("rights") or "")
+        if not license_ok(lic): continue
+        try:
+            mr = SESSION.get(IA_META + quote(identifier,safe=""),timeout=30)
+            mr.raise_for_status()
+            data = mr.json()
+            meta = data.get("metadata",{})
+            full_license = str(meta.get("licenseurl") or meta.get("rights") or lic)
+            if not license_ok(full_license): continue
+            files = data.get("files",[])
+            candidates = []
+            for f in files:
+                name = str(f.get("name") or "")
+                fmt = str(f.get("format") or "").lower()
+                size = int(f.get("size") or 0)
+                if name.lower().endswith((".mp4",".m4v",".mov")) and size and size <= MAX_SIZE:
+                    candidates.append((name,size,fmt))
+            if not candidates: continue
+            candidates.sort(key=lambda x:(0 if ("mpeg4" in x[2] or "h.264" in x[2]) else 1,x[1]))
+            filename,size,fmt = candidates[0]
+            url = "https://archive.org/download/" + quote(identifier,safe="") + "/" + quote(filename,safe="")
+            items.append({"url":url,"title":str(meta.get("title") or doc.get("title") or identifier),
+                "page_url":"https://archive.org/details/" + quote(identifier,safe=""),
+                "license":full_license,"license_url":full_license,
+                "artist":str(meta.get("creator") or doc.get("creator") or "Internet Archive"),
+                "size":size,"source":"Internet Archive"})
+            if len(items) >= 35: break
+        except Exception as exc:
+            log.info("ARCHIVE ITEM SKIPPED %s: %s",identifier,str(exc)[:120])
+    log.info("INTERNET ARCHIVE LICENSED VIDEOS: %d",len(items))
+    return items
+
 def search_commons():
     session = requests.Session()
-    session.headers.update({"User-Agent": UA})
+    session.headers.update({"User-Agent":UA,"Accept":"application/json"})
     found = {}
-    terms = TERMS[:]
-    random.shuffle(terms)
-    for term in terms:
-        log.info("WIKIMEDIA SEARCH: %s", term)
-        params = {"action":"query","format":"json","generator":"search","gsrnamespace":6,
-                  "gsrsearch":"filemime:video " + term,"gsrlimit":15,
-                  "prop":"imageinfo","iiprop":"url|size|mime|extmetadata"}
-        try:
-            response = session.get(API, params=params, timeout=30)
-            response.raise_for_status()
-            pages = response.json().get("query", {}).get("pages", {})
-            for page in pages.values():
-                info = (page.get("imageinfo") or [{}])[0]
-                url, mime = info.get("url", ""), str(info.get("mime", "")).lower()
-                if not url or not mime.startswith("video/"): continue
-                meta = info.get("extmetadata") or {}
-                short = str((meta.get("LicenseShortName") or {}).get("value") or "")
-                terms_text = str((meta.get("UsageTerms") or {}).get("value") or "")
-                lic_url = str((meta.get("LicenseUrl") or {}).get("value") or "")
-                lic_text = (short + " " + terms_text + " " + lic_url).lower()
-                compact_license = lic_text.replace(" ", "").replace("-", "")
-                has_noncommercial_or_noderivatives = ("nc" in compact_license or "nd" in compact_license)
-                if has_noncommercial_or_noderivatives or not any(x in lic_text for x in ALLOWED):
-                    log.info("SKIP UNKNOWN/RESTRICTED LICENSE: %s", page.get("title", "")[:90])
-                    continue
-                if int(info.get("size") or 0) > MAX_SIZE: continue
-                title = page.get("title", "Sports video")
-                found[url] = {"url":url, "title":title.replace("File:",""),
-                    "page_url":"https://commons.wikimedia.org/wiki/" + quote(title.replace(" ","_")),
-                    "license":short or terms_text or "Public domain",
-                    "license_url":lic_url,
-                    "artist":str((meta.get("Artist") or {}).get("value") or "Wikimedia Commons")}
-        except Exception as exc:
-            log.warning("COMMONS SEARCH FAILED %s: %s", term, str(exc)[:160])
-    items = list(found.values())
-    random.shuffle(items)
-    log.info("LICENSED VIDEO CANDIDATES: %d", len(items))
-    return items
+    params = {"action":"query","format":"json","generator":"search","gsrnamespace":6,
+        "gsrsearch":"filemime:video (football OR sports OR basketball OR skateboarding OR tennis OR athletics)",
+        "gsrlimit":30,"prop":"imageinfo","iiprop":"url|size|mime|extmetadata"}
+    try:
+        response = session.get(API,params=params,timeout=35)
+        response.raise_for_status()
+        pages = response.json().get("query",{}).get("pages",{})
+        for page in pages.values():
+            info = (page.get("imageinfo") or [{}])[0]
+            url,mime = info.get("url",""),str(info.get("mime","")).lower()
+            if not url or not mime.startswith("video/"): continue
+            meta = info.get("extmetadata") or {}
+            short = str((meta.get("LicenseShortName") or {}).get("value") or "")
+            usage = str((meta.get("UsageTerms") or {}).get("value") or "")
+            lic_url = str((meta.get("LicenseUrl") or {}).get("value") or "")
+            if not license_ok(lic_url or short or usage): continue
+            size = int(info.get("size") or 0)
+            if size > MAX_SIZE: continue
+            title = page.get("title","Sports video")
+            clean_url = url.split("?",1)[0]
+            found[clean_url] = {"url":clean_url,"title":title.replace("File:",""),
+                "page_url":"https://commons.wikimedia.org/wiki/" + quote(title.replace(" ","_")),
+                "license":short or usage or "Creative Commons","license_url":lic_url,
+                "artist":str((meta.get("Artist") or {}).get("value") or "Wikimedia Commons"),
+                "size":size,"source":"Wikimedia Commons"}
+    except Exception as exc:
+        log.warning("WIKIMEDIA FALLBACK FAILED: %s",str(exc)[:180])
+    results = list(found.values())
+    random.shuffle(results)
+    log.info("WIKIMEDIA LICENSED VIDEOS: %d",len(results))
+    return results
+
+def search_videos():
+    items = search_archive()
+    if items: return items
+    log.warning("No eligible Internet Archive videos; trying Wikimedia Commons.")
+    return search_commons()
 
 def download_video(item, folder):
     suffix = Path(item["url"].split("?")[0]).suffix.lower()
     if suffix not in (".mp4",".webm",".ogv",".mov",".m4v"): suffix = ".video"
     path = Path(folder) / ("commons_video" + suffix)
     try:
-        with requests.get(item["url"], headers={"User-Agent":UA}, stream=True, timeout=(20,90)) as r:
+        with SESSION.get(item["url"], stream=True, timeout=(20,90)) as r:
             r.raise_for_status()
             total = 0
             with path.open("wb") as out:
@@ -125,7 +181,7 @@ def caption(item):
     artist = str(item.get("artist") or "Wikimedia Commons").replace("<","").replace(">","")
     lic = str(item.get("license") or "Creative Commons")
     lic_url = str(item.get("license_url") or "")
-    return ("لحظه ورزشی\n\n" + str(item["title"])[:220] + "\nمنبع: Wikimedia Commons\nسازنده: " +
+    return ("لحظه ورزشی\n\n" + str(item["title"])[:220] + "\nمنبع: " + str(item.get("source") or "Public archive") + "\nسازنده: " +
             artist[:90] + "\nمجوز: " + lic[:90] + "\n" +
             (("اطلاعات مجوز: " + lic_url[:200] + "\n") if lic_url else "") +
             "لینک اصلی: " + str(item["page_url"])[:300])[:1024]
@@ -145,16 +201,16 @@ def send(path,item):
     return False
 
 def main():
-    log.info("SPORTS BOT STARTED | source=Wikimedia Commons | cookies=disabled")
+    log.info("SPORTS BOT STARTED | sources=Internet Archive + Wikimedia fallback | cookies=disabled")
     if not DRY_RUN and (not TOKEN or not CHANNEL): raise RuntimeError("Missing TELEGRAM_TOKEN or CHANNEL_ID secret")
     if not LOGO_FILE.exists(): raise RuntimeError("1xbet_logo.png missing from repository")
     history = load_history()
     used = set(history.get("videos",[]))
-    items = [x for x in search_commons() if key(x["url"]) not in used]
+    items = [x for x in search_videos() if key(x["url"]) not in used]
     log.info("NEW LICENSED VIDEOS: %d",len(items))
     posted = 0
     for item in items:
-        log.info("CHECKING: %s | %s",item["title"][:100],item["license"])
+        log.info("CHECKING: %s | %s | %s",item["title"][:100],item["license"],item.get("source",""))
         with tempfile.TemporaryDirectory(prefix="sports-") as folder:
             original = download_video(item,folder)
             if not original: continue
